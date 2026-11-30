@@ -60,6 +60,11 @@ export default function PrivacyPage() {
           previews run, derived from a one-way hash of your IP address, purely to stop automated
           abuse; the address itself is never written down.
         </Bullet>
+        <Bullet label="Match preferences">
+          Any locations, remote setting, seniority or excluded terms you set on the Preferences
+          page. Kept until you change them or delete your account; replacing your resume
+          doesn&apos;t clear them.
+        </Bullet>
         <Bullet label="Account info">Email address and a Clerk-issued user id.</Bullet>
         <Bullet label="Billing info">
           Handled entirely by Stripe — we never see your card details. We store your Stripe

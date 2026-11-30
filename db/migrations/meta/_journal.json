@@ -43,6 +43,13 @@
       "when": 1796013100430,
       "tag": "0005_digest_email_pause",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1796013146850,
+      "tag": "0006_match_preferences",
+      "breakpoints": true
     }
   ]
 }
