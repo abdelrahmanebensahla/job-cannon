@@ -279,8 +279,8 @@ export function PreferencesClient({
         {prefs.remote !== null && (
           <p className="text-[0.8125rem] text-muted-foreground">
             {REMOTE_OPTIONS.find(o => o.value === prefs.remote)?.hint}
-            {prefs.remote === 'only' && prefs.locations && prefs.locations.length > 0
-              ? ' Your locations are ignored while this is on.'
+            {prefs.remote === 'only'
+              ? ' Your locations still decide which regions a remote role must be open to.'
               : ''}
           </p>
         )}

@@ -117,9 +117,10 @@ export function applyPreferences(profile: Profile, prefs: MatchPreferences): Pro
   if (prefs.locations !== null) out.locations = prefs.locations;
   if (prefs.seniority !== null) out.seniority = prefs.seniority;
   if (prefs.remote !== null) out.remote_ok = prefs.remote !== 'no';
-  // "Remote only" with leftover on-site cities would tell the ranker two
-  // contradictory things; the hard filter already removed on-site roles.
-  if (prefs.remote === 'only') out.locations = [];
+  // "Remote only" keeps locations on purpose: on-site roles are already gone
+  // (filterByPreferences), and preFilter uses locations to tell which remote
+  // roles are open to the candidate's region (a London candidate shouldn't
+  // get "US only" remote roles).
   return out;
 }
 

@@ -58,12 +58,12 @@ describe('applyPreferences', () => {
     assert.deepEqual(applyPreferences(PROFILE, prefs({ locations: [] })).locations, []);
   });
 
-  it('"no" sets remote_ok false; "only" sets it true and drops locations', () => {
+  it('"no" sets remote_ok false; "only" sets it true and keeps locations for region fit', () => {
     const open = { ...PROFILE, remote_ok: true };
     assert.equal(applyPreferences(open, prefs({ remote: 'no' })).remote_ok, false);
     const only = applyPreferences(PROFILE, prefs({ remote: 'only', locations: ['London'] }));
     assert.equal(only.remote_ok, true);
-    assert.deepEqual(only.locations, []);
+    assert.deepEqual(only.locations, ['London']);
   });
 
   it('does not mutate the input profile', () => {
