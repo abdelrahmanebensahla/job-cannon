@@ -5,13 +5,14 @@ import {
   integer,
   jsonb,
   pgTable,
+  primaryKey,
   text,
   timestamp,
   uniqueIndex,
   uuid,
 } from 'drizzle-orm/pg-core';
 
-import type { MatchedJob, Profile, ResumeReview } from '@/lib/types';
+import type { JobAction, MatchedJob, Profile, ResumeReview } from '@/lib/types';
 
 export const users = pgTable('users', {
   id: text('id').primaryKey(), // Clerk user id
@@ -81,6 +82,38 @@ export const resumeReviews = pgTable(
 );
 
 /**
+ * Per-user feedback on a job they were sent: saved or dismissed. One row per
+ * (user, job) — the two states are mutually exclusive, so toggling is an
+ * upsert on that pair and clearing is a delete.
+ *
+ * `job` is a snapshot of the MatchedJob as it appeared in the digest. Saved
+ * jobs must outlive both the 30-day digest prune and the scrape's 14-day
+ * drop, so the row can't just point at either. Dismissed rows keep the
+ * snapshot too (it's what makes "undo" render), but the cron reads only
+ * `job_id` from them.
+ *
+ * The daily-digest cron excludes every job in this table for the user, with
+ * no time window: dismissed means "never again", and a saved job is already
+ * on the user's list.
+ */
+export const jobActions = pgTable(
+  'job_actions',
+  {
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    jobId: text('job_id').notNull(),
+    action: text('action').$type<JobAction>().notNull(), // 'saved' | 'dismissed'
+    job: jsonb('job').$type<MatchedJob>().notNull(),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+  },
+  table => [
+    primaryKey({ columns: [table.userId, table.jobId] }),
+    index('job_actions_user_action').on(table.userId, table.action, table.createdAt),
+  ],
+);
+
+/**
  * Fixed-window counters for the unauthenticated /api/match endpoint.
  *
  * Not user data: the key is `match:ip:<salted sha256>:<ET date>` or
@@ -111,6 +144,7 @@ export type NewDailyDigest = typeof dailyDigests.$inferInsert;
 export type ResumeReviewRow = typeof resumeReviews.$inferSelect;
 export type NewResumeReviewRow = typeof resumeReviews.$inferInsert;
 export type RateLimitRow = typeof rateLimits.$inferSelect;
+export type JobActionRow = typeof jobActions.$inferSelect;
 
 export const ACTIVE_SUB_STATUSES = ['trialing', 'active'] as const;
 

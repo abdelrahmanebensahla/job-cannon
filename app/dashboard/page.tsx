@@ -2,15 +2,16 @@ import Link from 'next/link';
 import { auth } from '@clerk/nextjs/server';
 import { and, eq } from 'drizzle-orm';
 
-import { JobCard } from '@/components/JobCard';
+import { ActionableJobCard } from '@/components/ActionableJobCard';
 import { NextDigestCountdown } from '@/components/NextDigestCountdown';
 import { SubscriptionBadge } from '@/components/SubscriptionBadge';
 import { db } from '@/db';
+import { getJobActionMap } from '@/lib/job-actions';
 import { dailyDigests } from '@/db/schema';
 import { describeNextDigest, formatLongDate, todayInET } from '@/lib/date';
 import { digestEmailsPaused } from '@/lib/email/preferences';
 import { loadJobsMeta } from '@/lib/jobs';
-import type { MatchedJob } from '@/lib/types';
+import type { JobAction, MatchedJob } from '@/lib/types';
 
 export const dynamic = 'force-dynamic';
 
@@ -36,7 +37,9 @@ export default async function DashboardTodayPage(props: { searchParams: SearchPa
   // whole file for it cost a multi-hundred-ms parse on every cold start.
   // `loadJobsMeta` returns null rather than throwing, so a missing sidecar
   // just drops the clause.
-  const meta = digest ? await loadJobsMeta() : null;
+  const [meta, actions] = digest
+    ? await Promise.all([loadJobsMeta(), getJobActionMap(userId!)])
+    : [null, new Map<string, JobAction>()];
   const totalJobs = meta?.count ?? 0;
 
   return (
@@ -80,7 +83,7 @@ export default async function DashboardTodayPage(props: { searchParams: SearchPa
 
           <div className="divide-y divide-border border-y border-border">
             {(digest.jobs as MatchedJob[]).map(j => (
-              <JobCard key={j.id} job={j} />
+              <ActionableJobCard key={j.id} job={j} initialAction={actions.get(j.id) ?? null} />
             ))}
           </div>
         </section>

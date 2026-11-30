@@ -1,8 +1,9 @@
 import { auth } from '@clerk/nextjs/server';
 import { and, desc, eq, gte } from 'drizzle-orm';
 
-import { JobCard } from '@/components/JobCard';
+import { ActionableJobCard } from '@/components/ActionableJobCard';
 import { db } from '@/db';
+import { getJobActionMap } from '@/lib/job-actions';
 import { dailyDigests } from '@/db/schema';
 import { DIGEST_RETENTION_DAYS, daysAgoInET, describeNextDigest, formatShortDate } from '@/lib/date';
 import type { MatchedJob } from '@/lib/types';
@@ -15,15 +16,18 @@ export default async function DashboardHistoryPage() {
   // shown and the window we actually keep can never disagree by a day.
   const cutoff = daysAgoInET(DIGEST_RETENTION_DAYS);
 
-  const rows = await db
-    .select({
-      id: dailyDigests.id,
-      digestDate: dailyDigests.digestDate,
-      jobs: dailyDigests.jobs,
-    })
-    .from(dailyDigests)
-    .where(and(eq(dailyDigests.userId, userId!), gte(dailyDigests.digestDate, cutoff)))
-    .orderBy(desc(dailyDigests.digestDate));
+  const [rows, actions] = await Promise.all([
+    db
+      .select({
+        id: dailyDigests.id,
+        digestDate: dailyDigests.digestDate,
+        jobs: dailyDigests.jobs,
+      })
+      .from(dailyDigests)
+      .where(and(eq(dailyDigests.userId, userId!), gte(dailyDigests.digestDate, cutoff)))
+      .orderBy(desc(dailyDigests.digestDate)),
+    getJobActionMap(userId!),
+  ]);
 
   return (
     <div className="space-y-12">
@@ -63,7 +67,7 @@ export default async function DashboardHistoryPage() {
                   <div className="border-t border-border pb-2">
                     <div className="divide-y divide-border">
                       {jobs.map(job => (
-                        <JobCard key={job.id} job={job} />
+                        <ActionableJobCard key={job.id} job={job} initialAction={actions.get(job.id) ?? null} />
                       ))}
                     </div>
                   </div>
