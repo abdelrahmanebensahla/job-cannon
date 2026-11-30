@@ -10,6 +10,7 @@ import {
   uniqueIndex,
   uuid,
 } from 'drizzle-orm/pg-core';
+import { sql } from 'drizzle-orm';
 
 import type { MatchedJob, Profile, ResumeReview } from '@/lib/types';
 
@@ -77,6 +78,23 @@ export const resumeReviews = pgTable(
 );
 
 /**
+ * User-editable overrides for matching (see lib/preferences.ts). One row per
+ * user; a missing row, a null column, or an empty excluded_terms array all
+ * mean "use what the resume says". Kept separate from `resumes` so replacing a
+ * resume doesn't wipe preferences the user set by hand.
+ */
+export const matchPreferences = pgTable('match_preferences', {
+  userId: text('user_id')
+    .primaryKey()
+    .references(() => users.id, { onDelete: 'cascade' }),
+  locations: text('locations').array(), // null = use resume
+  remote: text('remote'), // 'only' | 'yes' | 'no' | null
+  seniority: text('seniority'), // Profile['seniority'] | null
+  excludedTerms: text('excluded_terms').array().notNull().default(sql`'{}'::text[]`),
+  updatedAt: timestamp('updated_at').defaultNow().notNull(),
+});
+
+/**
  * Fixed-window counters for the unauthenticated /api/match endpoint.
  *
  * Not user data: the key is `match:ip:<salted sha256>:<ET date>` or
@@ -106,6 +124,7 @@ export type DailyDigest = typeof dailyDigests.$inferSelect;
 export type NewDailyDigest = typeof dailyDigests.$inferInsert;
 export type ResumeReviewRow = typeof resumeReviews.$inferSelect;
 export type NewResumeReviewRow = typeof resumeReviews.$inferInsert;
+export type MatchPreferencesRow = typeof matchPreferences.$inferSelect;
 export type RateLimitRow = typeof rateLimits.$inferSelect;
 
 export const ACTIVE_SUB_STATUSES = ['trialing', 'active'] as const;

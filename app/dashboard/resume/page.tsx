@@ -1,3 +1,4 @@
+import Link from 'next/link';
 import { auth } from '@clerk/nextjs/server';
 import { and, desc, eq, sql } from 'drizzle-orm';
 
@@ -31,7 +32,12 @@ export default async function DashboardResumePage() {
       <header>
         <h1 className="font-display text-4xl tracking-tight">Resume</h1>
         <p className="mt-2 text-[0.9375rem] text-muted-foreground">
-          We match against the profile we extracted from your most recently uploaded resume.
+          We match against the profile we extracted from your most recently uploaded resume. To
+          change locations, remote, seniority or exclude terms without re-uploading, use{' '}
+          <Link href="/dashboard/preferences" className="text-foreground underline underline-offset-4">
+            Preferences
+          </Link>
+          .
         </p>
       </header>
 
