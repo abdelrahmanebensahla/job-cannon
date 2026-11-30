@@ -18,7 +18,10 @@ function job(overrides: Partial<Job> & { id: string }): Job {
   };
 }
 
-function profile(skills: { name: string; years: number }[]): Profile {
+function profile(
+  skills: { name: string; years: number }[],
+  overrides: Partial<Profile> = {},
+): Profile {
   return {
     name: 'Test Candidate',
     target_roles: ['Software Engineer'],
@@ -27,6 +30,7 @@ function profile(skills: { name: string; years: number }[]): Profile {
     locations: [],
     remote_ok: true,
     summary: 'A candidate.',
+    ...overrides,
   };
 }
 
@@ -115,6 +119,46 @@ describe('preFilter', () => {
     const jobs = [job({ id: 'a' }), job({ id: 'b' })];
     const out = preFilter(jobs, profile([{ name: '', years: 1 }]));
     assert.equal(out.length, 2, 'empty skill must not match everything or throw');
+  });
+
+  it('ranks location fit ahead of a skill match elsewhere', () => {
+    // The bug this guards: a London onsite profile got a pool of SF jobs
+    // because only skills and recency were considered.
+    const jobs = [
+      job({ id: 'sf', location: 'San Francisco, CA', remote: false, description: 'TypeScript' }),
+      job({ id: 'ldn-skill', location: 'London, UK', remote: false, description: 'TypeScript' }),
+      job({ id: 'ldn', location: 'London', remote: false, description: 'Kotlin' }),
+    ];
+    const p = profile([{ name: 'TypeScript', years: 5 }], { locations: ['London'], remote_ok: false });
+    assert.deepEqual(preFilter(jobs, p).map(j => j.id), ['ldn-skill', 'ldn', 'sf']);
+  });
+
+  it('counts remote jobs as a fit only when remote_ok', () => {
+    const jobs = [
+      job({ id: 'remote', location: 'Remote', remote: true, description: 'TypeScript' }),
+      job({ id: 'ldn', location: 'London', remote: false, description: 'Kotlin' }),
+    ];
+    const onsite = profile([{ name: 'TypeScript', years: 5 }], { locations: ['London'], remote_ok: false });
+    const flexible = profile([{ name: 'TypeScript', years: 5 }], { locations: ['London'], remote_ok: true });
+    assert.equal(preFilter(jobs, onsite)[0].id, 'ldn');
+    assert.equal(preFilter(jobs, flexible)[0].id, 'remote');
+  });
+
+  it('pushes titles at the wrong seniority to the back', () => {
+    const jobs = [
+      job({ id: 'staff', title: 'Staff Engineer', description: 'TypeScript', posted_at: '2026-08-02T00:00:00Z' }),
+      job({ id: 'eng', title: 'Software Engineer', description: 'TypeScript' }),
+    ];
+    const out = preFilter(jobs, profile([{ name: 'TypeScript', years: 2 }], { seniority: 'junior' }));
+    assert.deepEqual(out.map(j => j.id), ['eng', 'staff']);
+  });
+
+  it('does not count "Go" in English prose as a skill hit', () => {
+    const jobs = [
+      job({ id: 'prose', description: 'We go above and beyond.', posted_at: '2026-08-02T00:00:00Z' }),
+      job({ id: 'lang', description: 'Services written in Go.' }),
+    ];
+    assert.equal(preFilter(jobs, profile([{ name: 'Go', years: 4 }]))[0].id, 'lang');
   });
 
   it('returns an empty list for an empty corpus', () => {
