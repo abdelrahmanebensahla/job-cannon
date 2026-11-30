@@ -1,0 +1,1 @@
+ALTER TABLE "users" ADD COLUMN "digest_emails_paused_at" timestamp;

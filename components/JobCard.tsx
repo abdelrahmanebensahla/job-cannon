@@ -1,3 +1,5 @@
+import type { ReactNode } from 'react';
+
 import { PrepareKitButton } from '@/components/PrepareKitButton';
 import type { MatchedJob } from '@/lib/types';
 
@@ -18,8 +20,11 @@ function formatPosted(iso: string): string | null {
  * progress bar, no colored badge. No card background, no shadow. The
  * containing list applies the hairline border between cards via
  * `divide-y` so this component is self-contained but composes cleanly.
+ *
+ * `actions` renders beside the Apply link. The free preview passes nothing;
+ * subscriber pages go through `ActionableJobCard`, which supplies save/dismiss.
  */
-export function JobCard({ job }: { job: MatchedJob }) {
+export function JobCard({ job, actions }: { job: MatchedJob; actions?: ReactNode }) {
   const posted = formatPosted(job.posted_at);
 
   return (
@@ -53,7 +58,7 @@ export function JobCard({ job }: { job: MatchedJob }) {
           </p>
         </details>
 
-        <div className="mt-5 flex flex-wrap items-baseline gap-x-6 gap-y-2">
+        <div className="mt-5 flex flex-wrap items-center gap-x-6 gap-y-2">
           <a
             href={job.url}
             target="_blank"
@@ -63,6 +68,7 @@ export function JobCard({ job }: { job: MatchedJob }) {
             Apply ↗
           </a>
           <PrepareKitButton jobId={job.id} />
+          {actions}
         </div>
       </div>
 

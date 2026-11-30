@@ -5,16 +5,19 @@ import {
   integer,
   jsonb,
   pgTable,
+  primaryKey,
   text,
   timestamp,
   uniqueIndex,
   uuid,
 } from 'drizzle-orm/pg-core';
+import { sql } from 'drizzle-orm';
 
 import type {
   AnswerFacts,
   AnswerStory,
   ApplicationQuestion,
+  JobAction,
   KitAnswer,
   KitJob,
   MatchedJob,
@@ -25,6 +28,10 @@ import type {
 export const users = pgTable('users', {
   id: text('id').primaryKey(), // Clerk user id
   email: text('email').notNull().unique(),
+  // Set when the user pauses digest emails (one-click unsubscribe or the
+  // billing page). Pausing is not cancelling: the subscription, the daily
+  // ranking and the dashboard all keep running; only the send is skipped.
+  digestEmailsPausedAt: timestamp('digest_emails_paused_at'),
   createdAt: timestamp('created_at').defaultNow().notNull(),
 });
 
@@ -83,6 +90,55 @@ export const resumeReviews = pgTable(
     createdAt: timestamp('created_at').defaultNow().notNull(),
   },
   table => [index('resume_reviews_user').on(table.userId, table.createdAt)],
+);
+
+/**
+ * User-editable overrides for matching (see lib/preferences.ts). One row per
+ * user; a missing row, a null column, or an empty excluded_terms array all
+ * mean "use what the resume says". Kept separate from `resumes` so replacing a
+ * resume doesn't wipe preferences the user set by hand.
+ */
+export const matchPreferences = pgTable('match_preferences', {
+  userId: text('user_id')
+    .primaryKey()
+    .references(() => users.id, { onDelete: 'cascade' }),
+  locations: text('locations').array(), // null = use resume
+  remote: text('remote'), // 'only' | 'yes' | 'no' | null
+  seniority: text('seniority'), // Profile['seniority'] | null
+  excludedTerms: text('excluded_terms').array().notNull().default(sql`'{}'::text[]`),
+  updatedAt: timestamp('updated_at').defaultNow().notNull(),
+});
+
+/**
+ * Per-user feedback on a job they were sent: saved or dismissed. One row per
+ * (user, job) — the two states are mutually exclusive, so toggling is an
+ * upsert on that pair and clearing is a delete.
+ *
+ * `job` is a snapshot of the MatchedJob as it appeared in the digest. Saved
+ * jobs must outlive both the 30-day digest prune and the scrape's 14-day
+ * drop, so the row can't just point at either. Dismissed rows keep the
+ * snapshot too (it's what makes "undo" render), but the cron reads only
+ * `job_id` from them.
+ *
+ * The daily-digest cron excludes every job in this table for the user, with
+ * no time window: dismissed means "never again", and a saved job is already
+ * on the user's list.
+ */
+export const jobActions = pgTable(
+  'job_actions',
+  {
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    jobId: text('job_id').notNull(),
+    action: text('action').$type<JobAction>().notNull(), // 'saved' | 'dismissed'
+    job: jsonb('job').$type<MatchedJob>().notNull(),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+  },
+  table => [
+    primaryKey({ columns: [table.userId, table.jobId] }),
+    index('job_actions_user_action').on(table.userId, table.action, table.createdAt),
+  ],
 );
 
 /**
@@ -160,9 +216,11 @@ export type DailyDigest = typeof dailyDigests.$inferSelect;
 export type NewDailyDigest = typeof dailyDigests.$inferInsert;
 export type ResumeReviewRow = typeof resumeReviews.$inferSelect;
 export type NewResumeReviewRow = typeof resumeReviews.$inferInsert;
+export type MatchPreferencesRow = typeof matchPreferences.$inferSelect;
 export type RateLimitRow = typeof rateLimits.$inferSelect;
 export type AnswerBankRow = typeof answerBanks.$inferSelect;
 export type ApplicationRow = typeof applications.$inferSelect;
+export type JobActionRow = typeof jobActions.$inferSelect;
 
 export const ACTIVE_SUB_STATUSES = ['trialing', 'active'] as const;
 

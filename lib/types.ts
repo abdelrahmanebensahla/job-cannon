@@ -54,6 +54,16 @@ export type MatchedJob = Job & {
   reasoning: string;
 };
 
+/** Subscriber feedback on a digest job. See `jobActions` in db/schema.ts. */
+export const JOB_ACTIONS = ['saved', 'dismissed'] as const;
+export type JobAction = (typeof JOB_ACTIONS)[number];
+
+/** Body of POST /api/jobs/action. `null` clears whatever state the job had. */
+export const JobActionRequestSchema = z.object({
+  jobId: z.string().min(1).max(256),
+  action: z.enum(JOB_ACTIONS).nullable(),
+});
+
 // Caps are generous-but-bounded: loose enough that Claude reliably satisfies
 // them on the first try (tight limits across many fields caused validation
 // failures + retries → review_failed), while maxItems keeps total output under

@@ -3,12 +3,19 @@ import { NextResponse } from 'next/server';
 import { and, eq, gt, gte, inArray, or, sql } from 'drizzle-orm';
 
 import { db } from '@/db';
-import { dailyDigests, resumes, subscriptions, users } from '@/db/schema';
+import { dailyDigests, matchPreferences, resumes, subscriptions, users } from '@/db/schema';
 import { rankJobs } from '@/lib/ai/rank';
+import { actedOnJobIds } from '@/lib/job-actions';
 import { loadJobs, preFilter } from '@/lib/jobs';
 import { daysAgoInET, todayInET } from '@/lib/date';
 import { sendDigestEmail } from '@/lib/email/send-digest';
 import { kitJobIds } from '@/lib/kits';
+import {
+  applyPreferences,
+  filterByPreferences,
+  toPreferences,
+  type MatchPreferences,
+} from '@/lib/preferences';
 import { pruneExpiredRateLimits } from '@/lib/rate-limit';
 import { pruneExpiredDigests } from '@/lib/retention';
 import type { MatchedJob, Profile } from '@/lib/types';
@@ -29,9 +36,17 @@ const CONCURRENCY = 5;
  */
 const DEDUPE_WINDOW_DAYS = 14;
 
-type Eligible = { userId: string; email: string; profile: Profile };
+type Eligible = {
+  userId: string;
+  email: string;
+  profile: Profile;
+  preferences: MatchPreferences;
+  emailsPaused: boolean;
+};
 
-type UserStatus = 'sent' | 'resent' | 'skipped' | 'inserted_no_email' | 'error';
+// 'paused': ranked and stored (the dashboard still shows it), email withheld
+// because the user unsubscribed from digest emails.
+type UserStatus = 'sent' | 'resent' | 'skipped' | 'paused' | 'inserted_no_email' | 'error';
 
 // Deliberately carries no email address: this payload is returned to whoever
 // holds CRON_SECRET and echoed into Vercel's logs. userId identifies the row
@@ -48,6 +63,7 @@ type CronResponse =
       processed: number;
       sent: number;
       resent: number;
+      paused: number;
       errors: number;
       skipped: number;
       pruned: number;
@@ -66,10 +82,17 @@ async function eligibleSubscribers(): Promise<Eligible[]> {
       userId: users.id,
       email: users.email,
       profile: resumes.profile,
+      prefLocations: matchPreferences.locations,
+      prefRemote: matchPreferences.remote,
+      prefSeniority: matchPreferences.seniority,
+      prefExcludedTerms: matchPreferences.excludedTerms,
+      pausedAt: users.digestEmailsPausedAt,
     })
     .from(users)
     .innerJoin(subscriptions, eq(subscriptions.userId, users.id))
     .innerJoin(resumes, and(eq(resumes.userId, users.id), eq(resumes.isActive, true)))
+    // Left join: most users never set preferences, and no row = no overrides.
+    .leftJoin(matchPreferences, eq(matchPreferences.userId, users.id))
     // Mirror hasActiveSubscription (db/schema.ts): trialing/active qualify, and
     // a canceled sub whose paid period hasn't elapsed still qualifies — they
     // paid through currentPeriodEnd, so they keep getting digests until then.
@@ -84,7 +107,20 @@ async function eligibleSubscribers(): Promise<Eligible[]> {
   // times. Collapse to one row per userId.
   const seen = new Map<string, Eligible>();
   for (const r of rows) {
-    if (!seen.has(r.userId)) seen.set(r.userId, r as Eligible);
+    if (seen.has(r.userId)) continue;
+    seen.set(r.userId, {
+      userId: r.userId,
+      email: r.email,
+      profile: r.profile,
+      // All-null columns from the left join (no row) normalise to "no overrides".
+      preferences: toPreferences({
+        locations: r.prefLocations,
+        remote: r.prefRemote,
+        seniority: r.prefSeniority,
+        excludedTerms: r.prefExcludedTerms,
+      }),
+      emailsPaused: r.pausedAt !== null,
+    });
   }
   return [...seen.values()];
 }
@@ -101,6 +137,30 @@ async function recentlySentJobIds(userId: string): Promise<Set<string>> {
     .from(dailyDigests)
     .where(and(eq(dailyDigests.userId, userId), gte(dailyDigests.digestDate, cutoff)));
   return new Set(rows.map(r => r.id).filter(Boolean));
+}
+
+/**
+ * Union of the two exclusion sources. Each lookup fails open on its own:
+ * dedupe is a quality feature, not a correctness one, so a lookup failure
+ * should degrade to a possibly-repetitive digest, not to no digest at all —
+ * and one source failing shouldn't throw away the other.
+ */
+async function excludedJobIds(userId: string): Promise<Set<string>> {
+  const [sent, acted, kits] = await Promise.allSettled([
+    recentlySentJobIds(userId),
+    actedOnJobIds(userId),
+    // Jobs a Pro user already built a kit for (applied, skipped or drafting)
+    // never come back, even after the dedupe window.
+    kitJobIds(userId),
+  ]);
+  const exclude = new Set<string>();
+  if (sent.status === 'fulfilled') sent.value.forEach(id => exclude.add(id));
+  else console.warn(`[cron] dedupe lookup failed for user ${userId}:`, sent.reason);
+  if (acted.status === 'fulfilled') acted.value.forEach(id => exclude.add(id));
+  else console.warn(`[cron] job-action lookup failed for user ${userId}:`, acted.reason);
+  if (kits.status === 'fulfilled') kits.value.forEach(id => exclude.add(id));
+  else console.warn(`[cron] kit exclusion lookup failed for user ${userId}:`, kits.reason);
+  return exclude;
 }
 
 async function markSent(id: string): Promise<void> {
@@ -126,8 +186,14 @@ async function processUser(
   if (existing?.sentAt) return { status: 'skipped' };
 
   if (existing) {
+    if (user.emailsPaused) return { status: 'paused' };
     try {
-      await sendDigestEmail({ to: user.email, digestDate, jobs: existing.jobs as MatchedJob[] });
+      await sendDigestEmail({
+        userId: user.userId,
+        to: user.email,
+        digestDate,
+        jobs: existing.jobs as MatchedJob[],
+      });
       await markSent(existing.id);
       return { status: 'resent' };
     } catch (e) {
@@ -135,29 +201,20 @@ async function processUser(
     }
   }
 
-  // 2. Pre-filter + rank, excluding what they've already seen this fortnight.
-  let exclude: Set<string>;
-  try {
-    exclude = await recentlySentJobIds(user.userId);
-  } catch (e) {
-    // Dedupe is a quality feature, not a correctness one — a lookup failure
-    // should degrade to a possibly-repetitive digest, not to no digest at all.
-    console.warn(`[cron] dedupe lookup failed for user ${user.userId}:`, e);
-    exclude = new Set();
-  }
-  // Jobs a Pro user already built a kit for (applied, skipped or drafting)
-  // never come back, even after the dedupe window. Same fail-open stance.
-  try {
-    for (const id of await kitJobIds(user.userId)) exclude.add(id);
-  } catch (e) {
-    console.warn(`[cron] kit exclusion lookup failed for user ${user.userId}:`, e);
-  }
+  // 2. Pre-filter + rank, excluding what they've already seen this fortnight
+  //    and anything they've saved or dismissed (no window — dismissed means
+  //    never again, and a saved job is already on their list).
+  const exclude = await excludedJobIds(user.userId);
 
-  const candidates = preFilter(allJobs, user.profile, exclude).slice(0, RANK_CANDIDATE_POOL);
+  // Preferences: hard vetoes come off the corpus first, then the profile the
+  // filter and the ranker both see carries the user's overrides.
+  const profile = applyPreferences(user.profile, user.preferences);
+  const pool = filterByPreferences(allJobs, user.preferences);
+  const candidates = preFilter(pool, profile, exclude).slice(0, RANK_CANDIDATE_POOL);
 
   let ranked: MatchedJob[];
   try {
-    ranked = await rankJobs(user.profile, candidates);
+    ranked = await rankJobs(profile, candidates);
   } catch (e) {
     return { status: 'error', error: `rank_failed:${e instanceof Error ? e.message : 'unknown'}` };
   }
@@ -178,9 +235,12 @@ async function processUser(
     return { status: 'error', error: `insert_failed:${e instanceof Error ? e.message : 'unknown'}` };
   }
 
-  // 4. Send email + mark sentAt.
+  // 4. Send email + mark sentAt. A paused user still paid for the ranking, so
+  //    it stays on their dashboard; only the email is withheld. sentAt stays
+  //    null, which the dashboard reads as "email paused".
+  if (user.emailsPaused) return { status: 'paused' };
   try {
-    await sendDigestEmail({ to: user.email, digestDate, jobs: top10 });
+    await sendDigestEmail({ userId: user.userId, to: user.email, digestDate, jobs: top10 });
     await markSent(insertedId);
     return { status: 'sent' };
   } catch (e) {
@@ -236,6 +296,7 @@ async function run(): Promise<NextResponse<CronResponse>> {
       processed: 0,
       sent: 0,
       resent: 0,
+      paused: 0,
       errors: 0,
       skipped: 0,
       pruned: await prune(),
@@ -266,13 +327,14 @@ async function run(): Promise<NextResponse<CronResponse>> {
   const sent = details.filter(r => r.status === 'sent').length;
   const resent = details.filter(r => r.status === 'resent').length;
   const skipped = details.filter(r => r.status === 'skipped').length;
+  const paused = details.filter(r => r.status === 'paused').length;
   const errors = details.filter(r => r.status === 'error' || r.status === 'inserted_no_email').length;
 
   const pruned = await prune();
 
   const ms = Date.now() - startedAt;
   console.log(
-    `[cron] processed=${subscribers.length} sent=${sent} resent=${resent} skipped=${skipped} errors=${errors} pruned=${pruned} in ${ms}ms`,
+    `[cron] processed=${subscribers.length} sent=${sent} resent=${resent} paused=${paused} skipped=${skipped} errors=${errors} pruned=${pruned} in ${ms}ms`,
   );
 
   return NextResponse.json({
@@ -280,6 +342,7 @@ async function run(): Promise<NextResponse<CronResponse>> {
     processed: subscribers.length,
     sent,
     resent,
+    paused,
     errors,
     skipped,
     pruned,

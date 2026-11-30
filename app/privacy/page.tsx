@@ -60,6 +60,11 @@ export default function PrivacyPage() {
           previews run, derived from a one-way hash of your IP address, purely to stop automated
           abuse; the address itself is never written down.
         </Bullet>
+        <Bullet label="Match preferences">
+          Any locations, remote setting, seniority or excluded terms you set on the Preferences
+          page. Kept until you change them or delete your account; replacing your resume
+          doesn&apos;t clear them.
+        </Bullet>
         <Bullet label="Account info">Email address and a Clerk-issued user id.</Bullet>
         <Bullet label="Billing info">
           Handled entirely by Stripe — we never see your card details. We store your Stripe
@@ -68,6 +73,11 @@ export default function PrivacyPage() {
         <Bullet label="Match history">
           The ranked job lists we generate for you, automatically deleted after {DIGEST_RETENTION_DAYS}{' '}
           days.
+        </Bullet>
+        <Bullet label="Saved and dismissed jobs">
+          When you save or dismiss a job, we store that choice with a copy of the job listing, so
+          saved jobs stay available after your match history expires and dismissed jobs stay out
+          of future digests. Un-saving or undoing a dismissal deletes the record.
         </Bullet>
         <Bullet label="Resume reviews">
           If you run a resume review, the written critique is stored so it&apos;s still there when
@@ -108,14 +118,15 @@ export default function PrivacyPage() {
       <P>
         Match history is deleted automatically {DIGEST_RETENTION_DAYS} days after it&apos;s
         generated. The stored PDF of a resume is erased as soon as you replace it. Everything else —
-        your account row, your current resume and its profile, your subscription record, any
-        resume reviews, your answer bank and your application kits — is kept for as long as your account exists.
+        your account row, your current resume and its profile, your subscription record, your
+        saved and dismissed jobs, any resume reviews, your answer bank and your application kits — is
+        kept for as long as your account exists.
       </P>
 
       <H2>Deletion</H2>
       <P>
         Cancel your subscription via the billing portal and you can request full account deletion
-        (resume + match history + reviews + answer bank + application kits + account row) by opening an issue on the GitHub repo
+        (resume + match history + saved jobs + reviews + answer bank + application kits + account row) by opening an issue on the GitHub repo
         below. Deleting your account through Clerk removes all of it too: every table that
         references your user id cascades on delete. Account deletion is permanent and irreversible.
       </P>

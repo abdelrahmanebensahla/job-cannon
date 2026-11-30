@@ -33,8 +33,29 @@
     {
       "idx": 4,
       "version": "7",
-      "when": 1796011290094,
-      "tag": "0004_application_kits",
+      "when": 1796009695212,
+      "tag": "0004_job_actions",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1796013100430,
+      "tag": "0005_digest_email_pause",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1796013146850,
+      "tag": "0006_match_preferences",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1796013205052,
+      "tag": "0007_application_kits",
       "breakpoints": true
     }
   ]

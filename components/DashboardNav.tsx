@@ -5,14 +5,18 @@ import { usePathname } from 'next/navigation';
 
 import { cn } from '@/lib/utils';
 
-const ITEMS = [
+// `short` is the bottom-bar label: eight items don't fit ~375px on a phone, so
+// the longer labels get a compact form and the bar scrolls sideways.
+const ITEMS: readonly { href: string; label: string; short?: string }[] = [
   { href: '/dashboard', label: 'Today' },
   { href: '/dashboard/history', label: 'History' },
+  { href: '/dashboard/saved', label: 'Saved' },
   { href: '/dashboard/resume', label: 'Resume' },
+  { href: '/dashboard/preferences', label: 'Preferences', short: 'Prefs' },
   { href: '/dashboard/review', label: 'Review' },
   { href: '/dashboard/applications', label: 'Apply' },
   { href: '/dashboard/billing', label: 'Billing' },
-] as const;
+];
 
 function isActive(pathname: string, href: string): boolean {
   if (href === '/dashboard') return pathname === '/dashboard';
@@ -52,11 +56,11 @@ export function DashboardBottomBar() {
   const pathname = usePathname();
   return (
     <nav className="fixed inset-x-0 bottom-0 z-20 border-t border-border bg-background sm:hidden">
-      <ul className="mx-auto grid max-w-lg grid-cols-6">
+      <ul className="mx-auto flex max-w-2xl overflow-x-auto">
         {ITEMS.map(item => {
           const active = isActive(pathname, item.href);
           return (
-            <li key={item.href}>
+            <li key={item.href} className="min-w-[4.25rem] flex-1">
               <Link
                 href={item.href}
                 aria-current={active ? 'page' : undefined}
@@ -68,7 +72,7 @@ export function DashboardBottomBar() {
                     : 'text-muted-foreground hover:text-foreground',
                 )}
               >
-                {item.label}
+                {item.short ?? item.label}
               </Link>
             </li>
           );

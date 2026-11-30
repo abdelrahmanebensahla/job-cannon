@@ -16,7 +16,7 @@ Two layers. The MVP shipped first; the SaaS layer wraps it without changing the 
 graph LR
   subgraph FREE [Free preview · /]
     A[PDF upload] --> B[Claude: extract profile]
-    B --> C[Keyword pre-filter, top 5 skills]
+    B --> C[Pre-filter: location/remote, seniority, top 5 skills]
     C --> D[Top 50 most-recent candidates]
     D --> E[Claude: rank top 20 + reasoning]
     E --> F[Results UI]
@@ -53,7 +53,7 @@ The full flow inside `POST /api/match`:
 1. Parse the multipart PDF (size + magic-byte check).
 2. Call Claude with the PDF as a `document` content block, forcing a `submit_profile` tool call. Zod-validate the tool input; retry once with the validation error replayed.
 3. Load `data/jobs.json` (lazily cached in-process).
-4. Keyword pre-filter: keep jobs whose `title + description` contains any of the candidate's top-5 skills (case-insensitive substring). Sort by `posted_at` desc. Take top 50. Fall back to the 50 most-recent overall if matches < 10.
+4. Pre-filter (`lib/jobs.ts` + `lib/job-filters.ts`): bucket every job by whether it fits the candidate's location/remote setup and seniority, and whether its `title + description` mentions one of the top-5 skills on a word boundary ("Go" no longer matches "good"). Fill 50 slots tier by tier (fit + skill, fit only, skill only, rest), newest first within each tier. A London onsite profile used to get zero London jobs; now location fit wins over a stack match elsewhere.
 5. Send those 50 + the profile back to Claude, forcing a `submit_rankings` tool call. Validate ids belong to the candidate set; retry once on mismatch.
 6. Return `{ ok: true, profile, results }`.
 
@@ -200,6 +200,7 @@ Returns a `{ ok, processed, sent, errors, skipped, details[] }` summary includin
 | `MATCH_DAILY_LIMIT_PER_IP` (optional) | MVP             | `/api/match`                           | Free previews allowed per visitor per day. Default `5`. |
 | `MATCH_DAILY_LIMIT_GLOBAL` (optional) | MVP             | `/api/match`                           | Free previews allowed across all visitors per day - a circuit breaker on Claude spend. Default `100`. |
 | `KIT_DAILY_LIMIT_PER_USER` (optional) | SaaS            | `/api/applications`                    | Application kits a Pro user may draft per ET day. Default `10`. |
+| `UNSUBSCRIBE_SECRET` (optional)       | SaaS            | digest email, `/api/unsubscribe`       | HMAC key for the signed unsubscribe links. Falls back to `CRON_SECRET`; set explicitly before rotating that, or every link already sent stops working. |
 | `RATE_LIMIT_SALT` (optional)          | MVP             | `/api/match`                           | Salt for the one-way IP hash the limiter counts against. Falls back to `CRON_SECRET`; set explicitly if you rotate that. |
 
 The nightly GitHub Actions scrape needs **no secrets** - it only hits public JSON endpoints.
