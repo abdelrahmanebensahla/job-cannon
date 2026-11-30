@@ -33,7 +33,7 @@ export default function PrivacyPage() {
   return (
     <main className="mx-auto w-full max-w-3xl px-4 py-16 sm:px-6 sm:py-24">
       <p className="text-[0.6875rem] uppercase tracking-wider text-muted-foreground">
-        Last updated · 2026-08-27
+        Last updated · 2026-11-30
       </p>
       <h1 className="mt-3 font-display text-5xl tracking-tight">Privacy.</h1>
       <P>
@@ -74,6 +74,11 @@ export default function PrivacyPage() {
           The ranked job lists we generate for you, automatically deleted after {DIGEST_RETENTION_DAYS}{' '}
           days.
         </Bullet>
+        <Bullet label="Saved and dismissed jobs">
+          When you save or dismiss a job, we store that choice with a copy of the job listing, so
+          saved jobs stay available after your match history expires and dismissed jobs stay out
+          of future digests. Un-saving or undoing a dismissal deletes the record.
+        </Bullet>
         <Bullet label="Resume reviews">
           If you run a resume review, the written critique is stored so it&apos;s still there when
           you come back. It stays until you delete your account.
@@ -97,14 +102,15 @@ export default function PrivacyPage() {
       <P>
         Match history is deleted automatically {DIGEST_RETENTION_DAYS} days after it&apos;s
         generated. The stored PDF of a resume is erased as soon as you replace it. Everything else —
-        your account row, your current resume and its profile, your subscription record, and any
-        resume reviews — is kept for as long as your account exists.
+        your account row, your current resume and its profile, your subscription record, your
+        saved and dismissed jobs, and any resume reviews — is kept for as long as your account
+        exists.
       </P>
 
       <H2>Deletion</H2>
       <P>
         Cancel your subscription via the billing portal and you can request full account deletion
-        (resume + match history + reviews + account row) by opening an issue on the GitHub repo
+        (resume + match history + saved jobs + reviews + account row) by opening an issue on the GitHub repo
         below. Deleting your account through Clerk removes all of it too: every table that
         references your user id cascades on delete. Account deletion is permanent and irreversible.
       </P>

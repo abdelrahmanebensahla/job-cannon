@@ -2,6 +2,8 @@ import { auth } from '@clerk/nextjs/server';
 
 import { PortalButton } from '@/components/PortalButton';
 import { SubscriptionStatusBlock } from '@/components/SubscriptionStatusBlock';
+import { setDigestEmails } from '@/app/dashboard/actions';
+import { digestEmailsPaused } from '@/lib/email/preferences';
 import { getCurrentSubscription } from '@/lib/stripe/subscription';
 import { toView } from '@/lib/subscription';
 
@@ -27,6 +29,7 @@ export default async function DashboardBillingPage() {
   // subscription exists before this page renders.
   const sub = (await getCurrentSubscription(userId!))!;
   const view = toView(sub);
+  const paused = await digestEmailsPaused(userId!);
 
   return (
     <div className="space-y-12">
@@ -45,6 +48,25 @@ export default async function DashboardBillingPage() {
         <div className="mt-4">
           <SubscriptionStatusBlock view={view} />
         </div>
+      </section>
+
+      <section className="border-t border-border pt-8">
+        <h2 className="font-display text-xl tracking-tight">Digest emails</h2>
+        <p className="mt-2 max-w-prose text-[0.9375rem] text-muted-foreground">
+          {paused
+            ? 'Paused. Matches still appear on your dashboard every weekday; we just don\u2019t email them.'
+            : 'On. Your top 10 matches arrive by email every weekday morning.'}{' '}
+          Pausing doesn&apos;t change your subscription or billing.
+        </p>
+        <form action={setDigestEmails} className="mt-5">
+          <input type="hidden" name="paused" value={paused ? 'false' : 'true'} />
+          <button
+            type="submit"
+            className="inline-flex items-center border border-border px-4 py-2 text-[0.8125rem] transition-colors hover:bg-muted"
+          >
+            {paused ? 'Resume emails' : 'Pause emails'}
+          </button>
+        </form>
       </section>
 
       <section className="border-t border-border pt-8">

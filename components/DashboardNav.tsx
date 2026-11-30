@@ -10,6 +10,7 @@ import { cn } from '@/lib/utils';
 const ITEMS: readonly { href: string; label: string; short?: string }[] = [
   { href: '/dashboard', label: 'Today' },
   { href: '/dashboard/history', label: 'History' },
+  { href: '/dashboard/saved', label: 'Saved' },
   { href: '/dashboard/resume', label: 'Resume' },
   { href: '/dashboard/preferences', label: 'Preferences', short: 'Prefs' },
   { href: '/dashboard/review', label: 'Review' },

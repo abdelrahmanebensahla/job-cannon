@@ -1,5 +1,5 @@
 {
-  "id": "81baed8d-0e2f-44f2-8d0b-faee8e9b2965",
+  "id": "b442d9d5-7b53-4299-b2d5-973039e2f766",
   "prevId": "a5dccade-879b-4997-b89b-3a7c923e9f31",
   "version": "7",
   "dialect": "postgresql",
@@ -91,54 +91,75 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
-    "public.match_preferences": {
-      "name": "match_preferences",
+    "public.job_actions": {
+      "name": "job_actions",
       "schema": "",
       "columns": {
         "user_id": {
           "name": "user_id",
           "type": "text",
-          "primaryKey": true,
+          "primaryKey": false,
           "notNull": true
         },
-        "locations": {
-          "name": "locations",
-          "type": "text[]",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "remote": {
-          "name": "remote",
+        "job_id": {
+          "name": "job_id",
           "type": "text",
           "primaryKey": false,
-          "notNull": false
+          "notNull": true
         },
-        "seniority": {
-          "name": "seniority",
+        "action": {
+          "name": "action",
           "type": "text",
           "primaryKey": false,
-          "notNull": false
+          "notNull": true
         },
-        "excluded_terms": {
-          "name": "excluded_terms",
-          "type": "text[]",
+        "job": {
+          "name": "job",
+          "type": "jsonb",
           "primaryKey": false,
-          "notNull": true,
-          "default": "'{}'::text[]"
+          "notNull": true
         },
-        "updated_at": {
-          "name": "updated_at",
+        "created_at": {
+          "name": "created_at",
           "type": "timestamp",
           "primaryKey": false,
           "notNull": true,
           "default": "now()"
         }
       },
-      "indexes": {},
+      "indexes": {
+        "job_actions_user_action": {
+          "name": "job_actions_user_action",
+          "columns": [
+            {
+              "expression": "user_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "action",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "created_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
       "foreignKeys": {
-        "match_preferences_user_id_users_id_fk": {
-          "name": "match_preferences_user_id_users_id_fk",
-          "tableFrom": "match_preferences",
+        "job_actions_user_id_users_id_fk": {
+          "name": "job_actions_user_id_users_id_fk",
+          "tableFrom": "job_actions",
           "tableTo": "users",
           "columnsFrom": [
             "user_id"
@@ -150,7 +171,15 @@
           "onUpdate": "no action"
         }
       },
-      "compositePrimaryKeys": {},
+      "compositePrimaryKeys": {
+        "job_actions_user_id_job_id_pk": {
+          "name": "job_actions_user_id_job_id_pk",
+          "columns": [
+            "user_id",
+            "job_id"
+          ]
+        }
+      },
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {},

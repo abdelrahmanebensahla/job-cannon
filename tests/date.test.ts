@@ -4,8 +4,10 @@ import { describe, it } from 'node:test';
 import {
   DIGEST_RETENTION_DAYS,
   daysAgoInET,
+  describeNextDigest,
   formatLongDate,
   formatShortDate,
+  nextDigestAt,
   todayInET,
 } from '@/lib/date';
 
@@ -64,5 +66,52 @@ describe('formatShortDate / formatLongDate', () => {
   it('handles the first of a month in both formats', () => {
     assert.equal(formatLongDate('2026-01-01'), 'January 1, 2026');
     assert.equal(formatLongDate('2026-01-01T12:00:00.000Z'), 'January 1, 2026');
+  });
+});
+
+// Digests go out 13:00 UTC Mon–Fri. The copy used to say "tomorrow at 8am ET"
+// unconditionally, which was wrong for Friday/Saturday signups and wrong about
+// the hour all summer (13:00 UTC is 9am EDT).
+describe('nextDigestAt', () => {
+  it('is later the same day before the run', () => {
+    // Mon 30 Nov 2026, 03:00 UTC
+    assert.equal(nextDigestAt(new Date('2026-11-30T03:00:00Z')).toISOString(), '2026-11-30T13:00:00.000Z');
+  });
+
+  it('moves to the next day once the run has started', () => {
+    assert.equal(nextDigestAt(new Date('2026-11-30T13:00:00Z')).toISOString(), '2026-12-01T13:00:00.000Z');
+  });
+
+  it('skips the weekend', () => {
+    // Fri 4 Dec 2026, after the run → Mon 7 Dec
+    assert.equal(nextDigestAt(new Date('2026-12-04T15:00:00Z')).toISOString(), '2026-12-07T13:00:00.000Z');
+  });
+});
+
+describe('describeNextDigest', () => {
+  it('says "today" before the morning run', () => {
+    assert.equal(describeNextDigest(new Date('2026-11-30T11:00:00Z')), 'today at 8am ET');
+  });
+
+  it('says "tomorrow" on a weekday evening', () => {
+    assert.equal(describeNextDigest(new Date('2026-12-01T22:00:00Z')), 'tomorrow at 8am ET');
+  });
+
+  it('names Monday for a Friday signup', () => {
+    assert.equal(describeNextDigest(new Date('2026-12-04T20:00:00Z')), 'Monday at 8am ET');
+  });
+
+  it('names Monday for a Saturday signup', () => {
+    assert.equal(describeNextDigest(new Date('2026-12-05T15:00:00Z')), 'Monday at 8am ET');
+  });
+
+  it('says "tomorrow" late Sunday ET', () => {
+    // Sun 6 Dec 23:30 ET = Mon 7 Dec 04:30 UTC; the ET day is still Sunday.
+    assert.equal(describeNextDigest(new Date('2026-12-07T04:30:00Z')), 'tomorrow at 8am ET');
+  });
+
+  it('reports 9am in summer, when 13:00 UTC is EDT', () => {
+    // Wed 15 Jul 2026, 20:00 UTC
+    assert.equal(describeNextDigest(new Date('2026-07-15T20:00:00Z')), 'tomorrow at 9am ET');
   });
 });
