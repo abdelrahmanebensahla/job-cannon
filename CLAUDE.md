@@ -54,9 +54,13 @@ Two behaviours worth not regressing:
 - **Idempotency is keyed on *delivery*, not existence.** A `daily_digests` row with `sentAt = null` means the ranking survived and the email didn't, so the next run re-sends from the stored jobs (status `resent`) without paying to re-rank. Checking only whether the row exists — which is what it used to do — makes a single Resend blip cost that subscriber the day permanently.
 - **Digests exclude recently-sent jobs.** `recentlySentJobIds` unnests the last `DEDUPE_WINDOW_DAYS` (14) of digests **in Postgres** (`jsonb_array_elements`) so only the ids cross the wire, and passes them to `preFilter`. Without it the digest re-serves yesterday's list: the corpus turns over slowly and `preFilter` is deterministic. The lookup fails open — a repetitive digest beats no digest.
 
+- **Digests exclude saved and dismissed jobs, forever.** `actedOnJobIds` (`lib/job-actions.ts`) reads every `job_actions` id for the user with no time window and unions it into the same exclusion set. Each source fails open independently.
+
 The response body and logs carry `userId`, never `email`: this payload goes to whoever holds `CRON_SECRET` and into Vercel's log retention.
 
 **Resume review — `POST /api/review`** ([app/api/review/route.ts](app/api/review/route.ts)): authed **and** active-subscription-gated (`hasActiveSubscription` → 403 `not_subscribed`). Takes no body — it reads the **stored** PDF of the user's active resume (`resumes.file_data`, base64) and passes it to `reviewResume`, then persists a `resume_reviews` row. A resume uploaded before that column existed has `file_data = null` and returns `pdf_unavailable`; the UI prompts a re-upload rather than falling back to the extracted profile. Surfaced at `/dashboard/review` ([app/dashboard/review/page.tsx](app/dashboard/review/page.tsx)) via `ReviewClient`. Node runtime, `maxDuration = 120`.
+
+**Save / dismiss — `POST /api/jobs/action`** ([app/api/jobs/action/route.ts](app/api/jobs/action/route.ts)): authed + subscription-gated. Body `{ jobId, action: 'saved' | 'dismissed' | null }` (`JobActionRequestSchema`); `null` deletes the row. The job snapshot stored in `job_actions.job` is looked up **server-side** from the user's own `daily_digests` (`jsonb_path_query_first` + `@>`), never taken from the request, so a user can only act on jobs they were sent. UI is `ActionableJobCard` on Today / History / `/dashboard/saved`; the free preview uses plain `JobCard` with no actions.
 
 ### The AI layer is the core abstraction — `lib/ai/`
 
@@ -83,13 +87,14 @@ The free/paid pipelines call `extractProfile` + `rankJobs`; the subscriber resum
 
 - **Neon serverless over HTTP** (`drizzle-orm/neon-http`), not the pooled/websocket driver. Drizzle is the ORM.
 - `db` ([db/index.ts](db/index.ts)) is a **lazy `Proxy`** — the real client is created on first property access. This is deliberate: `next build` / lint can run without `DATABASE_URL`, and it only throws at actual query time if the var is missing. Don't replace it with an eager client.
-- [db/schema.ts](db/schema.ts) is the schema source of truth. Dev applies it with `db:push` (no migration files); production uses `db:generate` → commit the SQL in `db/migrations/` → `db:migrate`. Tables: `users`, `subscriptions`, `resumes`, `daily_digests`, `rate_limits` (free-preview counters, see below — no user data, keys hold a salted IP hash), `resume_reviews` (latest review per user, indexed on `(user_id, created_at)`, no uniqueness). `resume_reviews` shipped via the committed `0001` migration — the first real exercise of the generate→migrate flow against prod (prod tracks applied migrations in `drizzle.__drizzle_migrations`).
+- [db/schema.ts](db/schema.ts) is the schema source of truth. Dev applies it with `db:push` (no migration files); production uses `db:generate` → commit the SQL in `db/migrations/` → `db:migrate`. Tables: `users`, `subscriptions`, `resumes`, `daily_digests`, `rate_limits` (free-preview counters, see below — no user data, keys hold a salted IP hash), `resume_reviews` (latest review per user, indexed on `(user_id, created_at)`, no uniqueness), `job_actions` (save/dismiss, PK `(user_id, job_id)`, holds a `MatchedJob` snapshot so saved jobs outlive the 30-day digest prune). `resume_reviews` shipped via the committed `0001` migration — the first real exercise of the generate→migrate flow against prod (prod tracks applied migrations in `drizzle.__drizzle_migrations`).
 ### Data retention is code, not just policy — keep them in sync
 
 `/privacy` makes three concrete promises, and each is enforced somewhere specific. If you change one, change the other:
 
 - **Only the current resume's PDF is stored.** `app/api/resume/route.ts` clears `file_data` on the rows it supersedes (`.set({ isActive: false, fileData: null })`) in the same statement that deactivates them. Don't drop that — without it every PDF a user ever uploaded accumulates forever.
 - **Match history lives `DIGEST_RETENTION_DAYS` (30) days.** `pruneExpiredDigests()` in [lib/retention.ts](lib/retention.ts) runs at the end of every daily-digest cron. `/dashboard/history` filters on the *same* `daysAgoInET(DIGEST_RETENTION_DAYS)` cutoff, so the window shown and the window kept can't drift apart.
+- **Saved/dismissed jobs live until undone or account deletion.** No prune touches `job_actions`; `/privacy` says so. Add one there if you add one here.
 - **The free preview stores nothing.** `/api/match` never touches `resumes`. It writes only a rate-limit counter keyed by a salted **hash** of the caller's IP — never the address itself (see `lib/rate-limit.ts`).
 
 - **`hasActiveSubscription(sub)` in `db/schema.ts` is the canonical access check** and it's date-based: `trialing`/`active` qualify, *and* a `canceled` sub whose `currentPeriodEnd` is still in the future qualifies (Stripe marks status `canceled` immediately on cancel-now but honors the paid window). Use this rather than checking `status` directly.

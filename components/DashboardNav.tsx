@@ -8,6 +8,7 @@ import { cn } from '@/lib/utils';
 const ITEMS = [
   { href: '/dashboard', label: 'Today' },
   { href: '/dashboard/history', label: 'History' },
+  { href: '/dashboard/saved', label: 'Saved' },
   { href: '/dashboard/resume', label: 'Resume' },
   { href: '/dashboard/review', label: 'Review' },
   { href: '/dashboard/billing', label: 'Billing' },
@@ -51,7 +52,7 @@ export function DashboardBottomBar() {
   const pathname = usePathname();
   return (
     <nav className="fixed inset-x-0 bottom-0 z-20 border-t border-border bg-background sm:hidden">
-      <ul className="mx-auto grid max-w-md grid-cols-5">
+      <ul className="mx-auto grid max-w-md grid-cols-6">
         {ITEMS.map(item => {
           const active = isActive(pathname, item.href);
           return (
