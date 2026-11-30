@@ -8,7 +8,8 @@ import { SubscriptionBadge } from '@/components/SubscriptionBadge';
 import { db } from '@/db';
 import { getJobActionMap } from '@/lib/job-actions';
 import { dailyDigests } from '@/db/schema';
-import { formatLongDate, todayInET } from '@/lib/date';
+import { describeNextDigest, formatLongDate, todayInET } from '@/lib/date';
+import { digestEmailsPaused } from '@/lib/email/preferences';
 import { loadJobsMeta } from '@/lib/jobs';
 import type { JobAction, MatchedJob } from '@/lib/types';
 
@@ -29,6 +30,7 @@ export default async function DashboardTodayPage(props: { searchParams: SearchPa
 
   const digest = rows[0];
   const { welcome } = await props.searchParams;
+  const paused = await digestEmailsPaused(userId!);
 
   // Corpus size for the stats strip. Reads the ~100-byte sidecar, not the
   // ~44 MB corpus — this page only ever needed the number, and loading the
@@ -44,7 +46,16 @@ export default async function DashboardTodayPage(props: { searchParams: SearchPa
     <div className="space-y-12">
       {welcome && (
         <div className="border border-border px-5 py-4 text-[0.9375rem]">
-          You&apos;re in. Your trial is active — your first digest lands tomorrow at 8am ET.
+          You&apos;re in. Your trial is active, and your first digest lands {describeNextDigest()}.
+        </div>
+      )}
+
+      {paused && (
+        <div className="border border-border px-5 py-4 text-[0.9375rem]">
+          Digest emails are paused. Your matches still show up here every weekday.{' '}
+          <Link href="/dashboard/billing" className="underline underline-offset-4">
+            Resume emails
+          </Link>
         </div>
       )}
 
@@ -67,7 +78,7 @@ export default async function DashboardTodayPage(props: { searchParams: SearchPa
           <p className="text-[0.8125rem] text-muted-foreground">
             {digest.jobs.length} jobs
             {totalJobs > 0 ? ` · ranked from ${totalJobs.toLocaleString()} startup roles` : ''}
-            {digest.sentAt ? ' · emailed' : ' · email pending'}
+            {digest.sentAt ? ' · emailed' : paused ? ' · email paused' : ' · email pending'}
           </p>
 
           <div className="divide-y divide-border border-y border-border">
@@ -82,7 +93,9 @@ export default async function DashboardTodayPage(props: { searchParams: SearchPa
             Next digest in <NextDigestCountdown />
           </p>
           <p className="mt-4 text-[0.9375rem] text-muted-foreground">
-            We&apos;ll send 10 startup matches at 8am ET on the next weekday.
+            {paused
+              ? `Your next 10 startup matches land here ${describeNextDigest()}. Emails are paused.`
+              : `We\u2019ll send your next 10 startup matches ${describeNextDigest()}.`}
           </p>
           <Link
             href="/dashboard/resume"

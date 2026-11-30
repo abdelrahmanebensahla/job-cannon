@@ -5,7 +5,7 @@ import { ActionableJobCard } from '@/components/ActionableJobCard';
 import { db } from '@/db';
 import { getJobActionMap } from '@/lib/job-actions';
 import { dailyDigests } from '@/db/schema';
-import { DIGEST_RETENTION_DAYS, daysAgoInET, formatShortDate } from '@/lib/date';
+import { DIGEST_RETENTION_DAYS, daysAgoInET, describeNextDigest, formatShortDate } from '@/lib/date';
 import type { MatchedJob } from '@/lib/types';
 
 export const dynamic = 'force-dynamic';
@@ -40,7 +40,7 @@ export default async function DashboardHistoryPage() {
 
       {rows.length === 0 ? (
         <p className="border-t border-border pt-8 text-[0.9375rem] text-muted-foreground">
-          No history yet. Your first digest lands tomorrow at 8am ET, and it&apos;ll show up here after that.
+          No history yet. Your first digest lands {describeNextDigest()}, and it&apos;ll show up here after that.
         </p>
       ) : (
         <ul className="border-t border-border">

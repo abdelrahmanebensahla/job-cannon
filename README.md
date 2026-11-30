@@ -184,6 +184,7 @@ Returns a `{ ok, processed, sent, errors, skipped, details[] }` summary includin
 | `NEXT_PUBLIC_APP_URL`                 | SaaS (prod)     | Stripe redirects, email links          | Required in production with a custom domain (Vercel's auto-detect resolves to the `.vercel.app` URL). E.g. `https://jobcannon.app`. |
 | `MATCH_DAILY_LIMIT_PER_IP` (optional) | MVP             | `/api/match`                           | Free previews allowed per visitor per day. Default `5`. |
 | `MATCH_DAILY_LIMIT_GLOBAL` (optional) | MVP             | `/api/match`                           | Free previews allowed across all visitors per day - a circuit breaker on Claude spend. Default `100`. |
+| `UNSUBSCRIBE_SECRET` (optional)       | SaaS            | digest email, `/api/unsubscribe`       | HMAC key for the signed unsubscribe links. Falls back to `CRON_SECRET`; set explicitly before rotating that, or every link already sent stops working. |
 | `RATE_LIMIT_SALT` (optional)          | MVP             | `/api/match`                           | Salt for the one-way IP hash the limiter counts against. Falls back to `CRON_SECRET`; set explicitly if you rotate that. |
 
 The nightly GitHub Actions scrape needs **no secrets** - it only hits public JSON endpoints.

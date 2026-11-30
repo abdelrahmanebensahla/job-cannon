@@ -18,6 +18,7 @@ type Props = {
   jobs: MatchedJob[]; // 10 of them (we render top-3 detailed then 7 compact)
   dashboardUrl: string;
   billingUrl: string;
+  unsubscribeUrl: string; // pauses emails only; the subscription keeps running
 };
 
 const COLORS = {
@@ -237,6 +238,7 @@ export default function DailyDigestEmail({
   jobs,
   dashboardUrl,
   billingUrl,
+  unsubscribeUrl,
 }: Props) {
   const top = jobs.slice(0, 3);
   const rest = jobs.slice(3, 10);
@@ -293,8 +295,12 @@ export default function DailyDigestEmail({
           <Text style={styles.footer}>
             You&apos;re receiving this because you have an active Job Cannon subscription.
             <br />
+            <Link href={unsubscribeUrl} style={styles.footerLink}>
+              Unsubscribe from these emails
+            </Link>
+            {' · '}
             <Link href={billingUrl} style={styles.footerLink}>
-              Manage subscription or unsubscribe
+              Manage subscription
             </Link>
           </Text>
         </Container>
