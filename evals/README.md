@@ -6,17 +6,17 @@ Status: runner, golden set, rule-based judge, scorer, pre-filter baseline and a 
 
 ## Baseline
 
-Measured 2026-11-30 on corpus `evals-corpus-2026-11-15` (12,178 jobs), main at `268cdad`, dry run. Full result: [golden/baseline.json](golden/baseline.json).
+Measured 2026-11-30 on corpus `evals-corpus-2026-11-15` (12,178 jobs), main at `720e3c9` (after the PR #7 pre-filter rewrite), dry run. Full result: [golden/baseline.json](golden/baseline.json).
 
-| stage | metric | mean over 14 profiles |
-|---|---|---|
-| pool (30 jobs to the ranker) | precision (judged relevant) | **0.02** |
-| | title fit | 0.19 |
-| | location fit | 0.27 |
-| | seniority fit | 0.66 |
-| top 10 (emailed) | precision, nDCG@10 | not measured yet (needs a paid run) |
+| stage | metric | before #7 (`268cdad`) | now |
+|---|---|---|---|
+| pool (30 jobs to the ranker) | precision (judged relevant) | 0.02 | **0.16** |
+| | title fit | 0.19 | 0.20 |
+| | location fit | 0.27 | 0.91 |
+| | seniority fit | 0.66 | 0.95 |
+| top 10 (emailed) | precision, nDCG@10 | not measured yet (needs a paid run) | |
 
-Read it as: of the 30 jobs `preFilter` hands the ranker, on average fewer than one fits the profile's role, location and level together. The ranker can only reorder that pool, so top-10 precision cannot exceed what is in it. Two causes are visible in the per-profile rows. Skills match as substrings ("Go" hits most of the corpus), and location and seniority are not used at all, so 10 of 14 profiles get **zero** relevant jobs in their pool even though the corpus holds between 5 and 534 relevant jobs for each.
+Location and seniority fit are now near ceiling, so the remaining gap is role fit: title fit is still 0.20, and data-eng-mid-remote-us and pm-senior-sf still get zero relevant jobs in their pool. The original 0.02 came from skills matching as substrings ("Go" hit most of the corpus) and location and seniority being ignored, which left 10 of 14 profiles with zero relevant jobs.
 
 A rough location- and word-boundary-aware pre-filter (not committed, scored only to check the metric moves) reached 0.39. That number is inflated because it borrowed the judge's location rule, but title fit (0.19 → 0.46) and seniority fit (0.66 → 0.84) rose without any help from the judge.
 
