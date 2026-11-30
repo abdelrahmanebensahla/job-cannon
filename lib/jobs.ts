@@ -3,12 +3,12 @@ import path from 'node:path';
 
 import type { Job, Profile } from './types';
 import { JobSchema } from './types';
+import { locationFit, seniorityFit, skillMatcher } from './job-filters';
 
 let JOBS: Job[] | null = null;
 let JOBS_PROMISE: Promise<Job[]> | null = null;
 
 const CANDIDATE_LIMIT = 50;
-const MIN_SKILL_MATCHES = 10;
 
 async function readJobs(): Promise<Job[]> {
   const file = path.join(process.cwd(), 'data', 'jobs.json');
@@ -87,10 +87,26 @@ function byPostedAtDesc(a: Job, b: Job): number {
 /**
  * Narrow the corpus to the jobs worth paying Claude to rank.
  *
- * Keyword match on the candidate's top-5 skills, most recent first. If that
- * turns up too few, the shortfall is topped up with the most recent remaining
- * jobs — the matches are kept, not discarded, which is what the old
- * "fall back to the 50 newest overall" branch used to do.
+ * Every job is sorted into one of four tiers, and the slate is filled tier by
+ * tier, freshest first within each:
+ *
+ *   0. fits location/remote + seniority, and mentions a top-5 skill
+ *   1. fits location/remote + seniority, no skill mention
+ *   2. mentions a skill but misses on location or seniority
+ *   3. everything else
+ *
+ * Tiers 2–3 are padding: they only appear when the fitting jobs run out, so
+ * Claude still sees a full slate. Fit beats skill because a perfect-stack job
+ * in the wrong city is worth less to the candidate than a near-miss stack in
+ * theirs, and the ranker can judge stack fit but can't conjure local jobs that
+ * were never sent to it. A London onsite profile used to get 0 London jobs in
+ * its pool.
+ *
+ * Skills match on word boundaries (see `skillMatcher`), not as substrings —
+ * "Go" used to substring-match 9,791 of 12,009 jobs.
+ *
+ * Reads only `profile.skills`, `.locations`, `.remote_ok` and `.seniority`, so
+ * user preferences can be applied by overriding those fields before the call.
  *
  * `excludeIds` drops jobs the user has already been sent, so a daily digest
  * doesn't re-serve yesterday's list against a corpus that turns over slowly.
@@ -103,29 +119,28 @@ export function preFilter(
   const pool =
     excludeIds && excludeIds.size > 0 ? jobs.filter(j => !excludeIds.has(j.id)) : jobs;
 
-  const topSkills = [...profile.skills]
+  const skillMatchers = [...profile.skills]
     .sort((a, b) => b.years - a.years)
     .slice(0, 5)
-    .map(s => s.name.toLowerCase())
-    .filter(s => s.length > 0);
+    .map(s => skillMatcher(s.name))
+    .filter((m): m is NonNullable<typeof m> => m !== null);
 
-  const matched: Job[] = [];
-  const rest: Job[] = [];
+  const placeOk = locationFit(profile);
+  const levelOk = seniorityFit(profile.seniority);
+
+  const tiers: Job[][] = [[], [], [], []];
   for (const job of pool) {
-    const hay = `${job.title} ${job.description}`.toLowerCase();
-    if (topSkills.some(skill => hay.includes(skill))) matched.push(job);
-    else rest.push(job);
+    const hay = `${job.title} ${job.description}`;
+    const skill = skillMatchers.some(m => m(hay));
+    const fit = placeOk(job) && levelOk(job);
+    tiers[fit ? (skill ? 0 : 1) : skill ? 2 : 3].push(job);
   }
 
-  matched.sort(byPostedAtDesc);
-  if (matched.length >= CANDIDATE_LIMIT) return matched.slice(0, CANDIDATE_LIMIT);
-
-  // Thin skill match — keep every hit, then pad with the freshest of the rest
-  // so Claude always sees a full slate to rank.
-  if (matched.length < MIN_SKILL_MATCHES || matched.length < CANDIDATE_LIMIT) {
-    rest.sort(byPostedAtDesc);
-    return [...matched, ...rest].slice(0, CANDIDATE_LIMIT);
+  const out: Job[] = [];
+  for (const tier of tiers) {
+    if (out.length >= CANDIDATE_LIMIT) break;
+    tier.sort(byPostedAtDesc);
+    out.push(...tier.slice(0, CANDIDATE_LIMIT - out.length));
   }
-
-  return matched.slice(0, CANDIDATE_LIMIT);
+  return out;
 }
