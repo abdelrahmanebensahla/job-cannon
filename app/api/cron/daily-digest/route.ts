@@ -28,9 +28,11 @@ const CONCURRENCY = 5;
  */
 const DEDUPE_WINDOW_DAYS = 14;
 
-type Eligible = { userId: string; email: string; profile: Profile };
+type Eligible = { userId: string; email: string; profile: Profile; emailsPaused: boolean };
 
-type UserStatus = 'sent' | 'resent' | 'skipped' | 'inserted_no_email' | 'error';
+// 'paused': ranked and stored (the dashboard still shows it), email withheld
+// because the user unsubscribed from digest emails.
+type UserStatus = 'sent' | 'resent' | 'skipped' | 'paused' | 'inserted_no_email' | 'error';
 
 // Deliberately carries no email address: this payload is returned to whoever
 // holds CRON_SECRET and echoed into Vercel's logs. userId identifies the row
@@ -47,6 +49,7 @@ type CronResponse =
       processed: number;
       sent: number;
       resent: number;
+      paused: number;
       errors: number;
       skipped: number;
       pruned: number;
@@ -65,6 +68,7 @@ async function eligibleSubscribers(): Promise<Eligible[]> {
       userId: users.id,
       email: users.email,
       profile: resumes.profile,
+      pausedAt: users.digestEmailsPausedAt,
     })
     .from(users)
     .innerJoin(subscriptions, eq(subscriptions.userId, users.id))
@@ -83,7 +87,14 @@ async function eligibleSubscribers(): Promise<Eligible[]> {
   // times. Collapse to one row per userId.
   const seen = new Map<string, Eligible>();
   for (const r of rows) {
-    if (!seen.has(r.userId)) seen.set(r.userId, r as Eligible);
+    if (!seen.has(r.userId)) {
+      seen.set(r.userId, {
+        userId: r.userId,
+        email: r.email,
+        profile: r.profile,
+        emailsPaused: r.pausedAt !== null,
+      });
+    }
   }
   return [...seen.values()];
 }
@@ -125,8 +136,14 @@ async function processUser(
   if (existing?.sentAt) return { status: 'skipped' };
 
   if (existing) {
+    if (user.emailsPaused) return { status: 'paused' };
     try {
-      await sendDigestEmail({ to: user.email, digestDate, jobs: existing.jobs as MatchedJob[] });
+      await sendDigestEmail({
+        userId: user.userId,
+        to: user.email,
+        digestDate,
+        jobs: existing.jobs as MatchedJob[],
+      });
       await markSent(existing.id);
       return { status: 'resent' };
     } catch (e) {
@@ -170,9 +187,12 @@ async function processUser(
     return { status: 'error', error: `insert_failed:${e instanceof Error ? e.message : 'unknown'}` };
   }
 
-  // 4. Send email + mark sentAt.
+  // 4. Send email + mark sentAt. A paused user still paid for the ranking, so
+  //    it stays on their dashboard; only the email is withheld. sentAt stays
+  //    null, which the dashboard reads as "email paused".
+  if (user.emailsPaused) return { status: 'paused' };
   try {
-    await sendDigestEmail({ to: user.email, digestDate, jobs: top10 });
+    await sendDigestEmail({ userId: user.userId, to: user.email, digestDate, jobs: top10 });
     await markSent(insertedId);
     return { status: 'sent' };
   } catch (e) {
@@ -228,6 +248,7 @@ async function run(): Promise<NextResponse<CronResponse>> {
       processed: 0,
       sent: 0,
       resent: 0,
+      paused: 0,
       errors: 0,
       skipped: 0,
       pruned: await prune(),
@@ -258,13 +279,14 @@ async function run(): Promise<NextResponse<CronResponse>> {
   const sent = details.filter(r => r.status === 'sent').length;
   const resent = details.filter(r => r.status === 'resent').length;
   const skipped = details.filter(r => r.status === 'skipped').length;
+  const paused = details.filter(r => r.status === 'paused').length;
   const errors = details.filter(r => r.status === 'error' || r.status === 'inserted_no_email').length;
 
   const pruned = await prune();
 
   const ms = Date.now() - startedAt;
   console.log(
-    `[cron] processed=${subscribers.length} sent=${sent} resent=${resent} skipped=${skipped} errors=${errors} pruned=${pruned} in ${ms}ms`,
+    `[cron] processed=${subscribers.length} sent=${sent} resent=${resent} paused=${paused} skipped=${skipped} errors=${errors} pruned=${pruned} in ${ms}ms`,
   );
 
   return NextResponse.json({
@@ -272,6 +294,7 @@ async function run(): Promise<NextResponse<CronResponse>> {
     processed: subscribers.length,
     sent,
     resent,
+    paused,
     errors,
     skipped,
     pruned,

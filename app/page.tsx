@@ -8,7 +8,7 @@ import { ReplaceResumeClient } from '@/components/ReplaceResumeClient';
 import { SubscriptionStatusBlock } from '@/components/SubscriptionStatusBlock';
 import { db } from '@/db';
 import { hasActiveSubscription, resumes } from '@/db/schema';
-import { formatLongDate } from '@/lib/date';
+import { describeNextDigest, formatLongDate } from '@/lib/date';
 import { getCurrentSubscription } from '@/lib/stripe/subscription';
 import { toView } from '@/lib/subscription';
 
@@ -121,7 +121,7 @@ export default async function Home() {
               <div className="mt-10 border-t border-border pt-8">
                 <h3 className="font-display text-xl tracking-tight">Upload a new resume</h3>
                 <p className="mt-2 max-w-prose text-[0.9375rem] text-muted-foreground">
-                  We&apos;ll re-extract your profile. Tomorrow&apos;s 8am digest uses the latest version.
+                  We&apos;ll re-extract your profile. Your next digest ({describeNextDigest()}) uses the latest version.
                 </p>
                 <div className="mt-5">
                   <ReplaceResumeClient />
@@ -131,7 +131,7 @@ export default async function Home() {
           ) : (
             <div className="mt-6">
               <p className="max-w-prose text-[0.9375rem] text-muted-foreground">
-                No resume on file yet. Upload one and we&apos;ll start matching you tomorrow morning.
+                No resume on file yet. Upload one and your first matches arrive {describeNextDigest()}.
               </p>
               <div className="mt-5">
                 <ReplaceResumeClient />

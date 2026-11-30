@@ -16,6 +16,10 @@ import type { MatchedJob, Profile, ResumeReview } from '@/lib/types';
 export const users = pgTable('users', {
   id: text('id').primaryKey(), // Clerk user id
   email: text('email').notNull().unique(),
+  // Set when the user pauses digest emails (one-click unsubscribe or the
+  // billing page). Pausing is not cancelling: the subscription, the daily
+  // ranking and the dashboard all keep running; only the send is skipped.
+  digestEmailsPausedAt: timestamp('digest_emails_paused_at'),
   createdAt: timestamp('created_at').defaultNow().notNull(),
 });
 
