@@ -12,6 +12,14 @@ const FEATURES = [
   'Cancel anytime via Stripe portal',
 ];
 
+const PRO_FEATURES = [
+  'Everything in Monthly',
+  'Application kits: AI-drafted answers to each job’s real questions',
+  'Answer bank, saved once, reused on every kit',
+  'You review every answer and submit on the real page',
+  'Up to 10 kits a day',
+];
+
 function Plan({
   name,
   price,
@@ -19,13 +27,15 @@ function Plan({
   description,
   priceKey,
   badge,
+  features = FEATURES,
 }: {
   name: string;
   price: string;
   cadence: string;
   description: string;
-  priceKey: 'monthly' | 'yearly';
+  priceKey: 'monthly' | 'yearly' | 'pro_monthly';
   badge?: string;
+  features?: string[];
 }) {
   return (
     <div className="border border-border p-8">
@@ -45,7 +55,7 @@ function Plan({
       </div>
 
       <ul className="mt-8 space-y-2.5 text-[0.9375rem] text-foreground/85">
-        {FEATURES.map(f => (
+        {features.map(f => (
           <li key={f} className="flex items-baseline gap-2">
             <span className="text-muted-foreground" aria-hidden>
               —
@@ -66,13 +76,13 @@ export default async function PricingPage(props: { searchParams: SearchParams })
   const { canceled } = await props.searchParams;
 
   return (
-    <main className="mx-auto w-full max-w-4xl px-4 py-16 sm:px-6 sm:py-24">
+    <main className="mx-auto w-full max-w-5xl px-4 py-16 sm:px-6 sm:py-24">
       <header className="mb-16 text-center">
         <h1 className="font-display text-4xl tracking-tight sm:text-5xl">
-          One plan, your choice of cadence.
+          Daily matches, or matches plus applications.
         </h1>
         <p className="mt-4 max-w-xl mx-auto text-[0.9375rem] text-muted-foreground">
-          7-day free trial on both. Cancel any time before it ends and you won&apos;t be charged.
+          7-day free trial on every plan. Cancel any time before it ends and you won&apos;t be charged.
         </p>
       </header>
 
@@ -82,7 +92,7 @@ export default async function PricingPage(props: { searchParams: SearchParams })
         </div>
       )}
 
-      <section className="grid gap-6 sm:grid-cols-2">
+      <section className="grid gap-6 md:grid-cols-3">
         <Plan
           name="Monthly"
           price="$8"
@@ -97,6 +107,14 @@ export default async function PricingPage(props: { searchParams: SearchParams })
           description="Four months free."
           priceKey="yearly"
           badge="Save $36"
+        />
+        <Plan
+          name="Pro"
+          price="$19"
+          cadence="/ month"
+          description="Matches plus application kits."
+          priceKey="pro_monthly"
+          features={PRO_FEATURES}
         />
       </section>
 

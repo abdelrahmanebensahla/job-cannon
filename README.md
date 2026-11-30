@@ -2,7 +2,7 @@
 
 **Live demo:** [jobcannon.app](https://jobcannon.app/)
 
-Drop a resume PDF and get a ranked list of best-fit startup jobs with reasoning for each match. **Free preview** is public - no account, no email gating. **Paid plan** ($8/mo or $60/yr, 7-day free trial) delivers the top 10 to your inbox every weekday at 8am ET, with a 30-day match history dashboard.
+Drop a resume PDF and get a ranked list of best-fit startup jobs with reasoning for each match. **Free preview** is public - no account, no email gating. **Paid plan** ($8/mo or $60/yr, 7-day free trial) delivers the top 10 to your inbox every weekday at 8am ET, with a 30-day match history dashboard. **Pro** ($19/mo) adds application kits: AI-drafted answers to each job's real application questions, which you review and submit yourself.
 
 > Recruiters: skip the README - the live demo above takes 30 seconds to try.
 
@@ -73,12 +73,26 @@ The full flow inside `POST /api/match`:
 
 Idempotency is upsert-based on the unique `(user_id, digest_date)` index, so the cron is safe to retry. Persist-then-send means a failed email leaves the digest visible in the user's dashboard (with `sent_at: null`) instead of dropping the work.
 
+### Application kits (Pro)
+
+Job Cannon **does not submit applications**, and that is deliberate. Greenhouse, Ashby and Lever (96% of the corpus) only accept submissions authenticated with the *employer's* secret API key, and the alternative - a headless browser filling forms under the user's name - means CAPTCHAs, bot blocking, ATS terms-of-service exposure, and users getting flagged by companies they want to work for. Instead:
+
+1. The user fills an **answer bank** once (`/dashboard/applications/answers`): facts (work authorization, sponsorship, salary, start date, links...) and free-text stories.
+2. On any matched job, **Prepare application** (`POST /api/applications`) reads the job's real form questions where the ATS allows it publicly (Greenhouse `?questions=true`; others fall back to a generic startup question set), then `draftApplication` drafts answers and a cover letter.
+3. `enforceFactRules` (`lib/applications.ts`) overrides the draft: fact questions are copied verbatim from the bank or left blank and flagged; EEOC / demographic / criminal-history questions are always left blank. The model only ever sees open questions.
+4. The user reviews and edits every answer at `/dashboard/applications/[id]`, opens the real apply page, pastes, and submits. "I applied" / "Skip" feed back into the digest, which never re-serves a job that has a kit.
+
+One kit per `(user, job)`: reopening returns the stored draft, so a kit is paid for once. Kits are capped at `KIT_DAILY_LIMIT_PER_USER` (default 10) per user per ET day; at ~6K input + ~1.5K output tokens that is roughly $0.03 a kit on Sonnet 5 pricing.
+
 ## Pricing
 
 | Plan        | Price | Trial          | What you get                                                  |
 | ----------- | ----- | -------------- | ------------------------------------------------------------- |
 | **Monthly** | $8/mo | 7-day free     | Daily top-10 email · 30-day history · resume re-upload · cancel anytime |
 | **Annual**  | $60/yr | 7-day free     | Same, save $36/yr - four months free                          |
+| **Pro**     | $19/mo | 7-day free     | Monthly + application kits (up to 10/day) and an answer bank  |
+
+Basic subscribers upgrade in place from the Pro card on `/pricing` or the upsell on `/dashboard/applications`: `POST /api/upgrade` swaps the price on the existing Stripe subscription (prorated), so there is no second subscription and no Customer Portal configuration needed.
 
 Billing is Stripe-hosted (Checkout + Customer Portal); no card details ever touch our server. Cancellation lives in the Stripe portal, accessible from `/dashboard/billing`.
 
@@ -178,12 +192,14 @@ Returns a `{ ok, processed, sent, errors, skipped, details[] }` summary includin
 | `STRIPE_WEBHOOK_SECRET`               | SaaS            | `/api/webhooks/stripe`                 | Stripe webhook signature verification.        |
 | `NEXT_PUBLIC_STRIPE_PRICE_MONTHLY`    | SaaS            | `/api/checkout` (resolved server-side) | Stripe Price id for the $8/month plan.        |
 | `NEXT_PUBLIC_STRIPE_PRICE_YEARLY`     | SaaS            | `/api/checkout` (resolved server-side) | Stripe Price id for the $60/year plan.        |
+| `NEXT_PUBLIC_STRIPE_PRICE_PRO_MONTHLY` | SaaS           | `/api/checkout`, `/api/upgrade`, `lib/plan.ts` | Stripe Price id for the $19/month Pro plan. Unset = Pro switched off (fails closed to Basic). |
 | `RESEND_API_KEY`                      | SaaS            | cron handler                           | Daily email digest delivery.                  |
 | `DIGEST_FROM_EMAIL` (optional)        | SaaS            | cron handler                           | Override the sender once a Resend domain is verified. Defaults to `Job Cannon <onboarding@resend.dev>`. |
 | `CRON_SECRET`                         | SaaS            | `/api/cron/daily-digest`               | Bearer auth for Vercel Cron.                  |
 | `NEXT_PUBLIC_APP_URL`                 | SaaS (prod)     | Stripe redirects, email links          | Required in production with a custom domain (Vercel's auto-detect resolves to the `.vercel.app` URL). E.g. `https://jobcannon.app`. |
 | `MATCH_DAILY_LIMIT_PER_IP` (optional) | MVP             | `/api/match`                           | Free previews allowed per visitor per day. Default `5`. |
 | `MATCH_DAILY_LIMIT_GLOBAL` (optional) | MVP             | `/api/match`                           | Free previews allowed across all visitors per day - a circuit breaker on Claude spend. Default `100`. |
+| `KIT_DAILY_LIMIT_PER_USER` (optional) | SaaS            | `/api/applications`                    | Application kits a Pro user may draft per ET day. Default `10`. |
 | `RATE_LIMIT_SALT` (optional)          | MVP             | `/api/match`                           | Salt for the one-way IP hash the limiter counts against. Falls back to `CRON_SECRET`; set explicitly if you rotate that. |
 
 The nightly GitHub Actions scrape needs **no secrets** - it only hits public JSON endpoints.

@@ -4,14 +4,14 @@ import { z } from 'zod';
 
 import { ensureUser } from '@/lib/auth/ensure-user';
 import { appUrl } from '@/lib/app-url';
-import { getStripe, resolvePriceId, TRIAL_PERIOD_DAYS } from '@/lib/stripe/client';
+import { getStripe, PRICE_KEYS, resolvePriceId, TRIAL_PERIOD_DAYS } from '@/lib/stripe/client';
 import { getCurrentSubscription } from '@/lib/stripe/subscription';
 import { ACTIVE_SUB_STATUSES } from '@/db/schema';
 
 export const runtime = 'nodejs';
 
 const BodySchema = z.object({
-  priceId: z.enum(['monthly', 'yearly']),
+  priceId: z.enum(PRICE_KEYS),
 });
 
 type CheckoutResponse =

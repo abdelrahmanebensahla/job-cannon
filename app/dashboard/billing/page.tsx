@@ -10,12 +10,14 @@ export const dynamic = 'force-dynamic';
 function planLabel(priceId: string | null | undefined): string {
   if (priceId === process.env.NEXT_PUBLIC_STRIPE_PRICE_MONTHLY) return 'Monthly';
   if (priceId === process.env.NEXT_PUBLIC_STRIPE_PRICE_YEARLY) return 'Annual';
+  if (priceId === process.env.NEXT_PUBLIC_STRIPE_PRICE_PRO_MONTHLY) return 'Pro';
   return 'Custom';
 }
 
 function planPrice(priceId: string | null | undefined): string {
   if (priceId === process.env.NEXT_PUBLIC_STRIPE_PRICE_MONTHLY) return '$8 / month';
   if (priceId === process.env.NEXT_PUBLIC_STRIPE_PRICE_YEARLY) return '$60 / year';
+  if (priceId === process.env.NEXT_PUBLIC_STRIPE_PRICE_PRO_MONTHLY) return '$19 / month';
   return '—';
 }
 

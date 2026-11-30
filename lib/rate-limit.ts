@@ -121,6 +121,42 @@ export async function consumeMatchQuota(headers: Headers): Promise<RateLimitDeci
   }
 }
 
+export const DEFAULT_KIT_LIMIT_PER_USER = 10;
+
+export type KitQuotaDecision =
+  | { allowed: true; count: number; limit: number }
+  | { allowed: false; count: number; limit: number }
+  | { allowed: true; degraded: true };
+
+/**
+ * Daily cap on application kits per Pro user (`KIT_DAILY_LIMIT_PER_USER`,
+ * default 10). Each kit is one Claude call, so this bounds a Pro seat's
+ * worst-case spend at ~10 × 22 weekdays per month regardless of how the
+ * endpoint is driven.
+ *
+ * Same table and same fail-open stance as the free-preview limiter. The key
+ * holds a salted hash of the Clerk user id, keeping `rate_limits` free of
+ * anything that identifies a person. Reopening an existing kit never reaches
+ * this — only a fresh draft does.
+ */
+export async function consumeKitQuota(userId: string): Promise<KitQuotaDecision> {
+  const limit = limitFromEnv('KIT_DAILY_LIMIT_PER_USER', DEFAULT_KIT_LIMIT_PER_USER);
+  const key = `kit:user:${hashIp(`user:${userId}`)}:${todayInET()}`;
+  const expiresAt = new Date(Date.now() + 2 * 86_400_000);
+  try {
+    const [row] = await db
+      .insert(rateLimits)
+      .values({ key, count: 1, expiresAt })
+      .onConflictDoUpdate({ target: rateLimits.key, set: { count: sql`${rateLimits.count} + 1` } })
+      .returning({ count: rateLimits.count });
+    const count = row?.count ?? 0;
+    return count > limit ? { allowed: false, count, limit } : { allowed: true, count, limit };
+  } catch (e) {
+    console.error('rate-limit: kit counter write failed, allowing request:', e);
+    return { allowed: true, degraded: true };
+  }
+}
+
 /** Sweeps counters whose window has long passed. Called from the daily cron. */
 export async function pruneExpiredRateLimits(now: Date = new Date()): Promise<number> {
   const deleted = await db

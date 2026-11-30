@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 import { useAuth } from '@clerk/nextjs';
 
 type Props = {
-  priceKey: 'monthly' | 'yearly';
+  priceKey: 'monthly' | 'yearly' | 'pro_monthly';
   label: string;
 };
 
@@ -20,6 +20,8 @@ const ERROR_COPY: Record<string, string> = {
   no_session_url: 'Stripe did not return a checkout URL.',
   stripe_checkout_failed: 'Stripe rejected the request. Please retry.',
   already_subscribed: "You're already subscribed — opening your billing portal.",
+  stripe_upgrade_failed: 'Stripe could not switch your plan. Try again, or use Billing.',
+  no_active_subscription: 'No active plan to upgrade. Refresh and try again.',
 };
 
 export function CheckoutButton({ priceKey, label }: Props) {
@@ -45,6 +47,17 @@ export function CheckoutButton({ priceKey, label }: Props) {
       const data = (await res.json()) as CheckoutResponse;
       if (!res.ok || !data.ok) {
         const code = !data.ok ? data.error : 'unknown';
+        // Already on Basic and picking Pro → swap the price in place.
+        if (code === 'already_subscribed' && priceKey === 'pro_monthly') {
+          const upRes = await fetch('/api/upgrade', { method: 'POST' });
+          const upData = (await upRes.json()) as { ok: boolean; error?: string };
+          if (upRes.ok && upData.ok) {
+            router.push('/dashboard/applications?upgraded=1');
+            return;
+          }
+          setError(ERROR_COPY[upData.error ?? ''] ?? 'Upgrade failed. Please try again.');
+          return;
+        }
         // Already on a plan → send them to the Stripe Customer Portal instead.
         if (code === 'already_subscribed') {
           try {

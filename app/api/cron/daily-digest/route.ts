@@ -8,6 +8,7 @@ import { rankJobs } from '@/lib/ai/rank';
 import { loadJobs, preFilter } from '@/lib/jobs';
 import { daysAgoInET, todayInET } from '@/lib/date';
 import { sendDigestEmail } from '@/lib/email/send-digest';
+import { kitJobIds } from '@/lib/kits';
 import { pruneExpiredRateLimits } from '@/lib/rate-limit';
 import { pruneExpiredDigests } from '@/lib/retention';
 import type { MatchedJob, Profile } from '@/lib/types';
@@ -143,6 +144,13 @@ async function processUser(
     // should degrade to a possibly-repetitive digest, not to no digest at all.
     console.warn(`[cron] dedupe lookup failed for user ${user.userId}:`, e);
     exclude = new Set();
+  }
+  // Jobs a Pro user already built a kit for (applied, skipped or drafting)
+  // never come back, even after the dedupe window. Same fail-open stance.
+  try {
+    for (const id of await kitJobIds(user.userId)) exclude.add(id);
+  } catch (e) {
+    console.warn(`[cron] kit exclusion lookup failed for user ${user.userId}:`, e);
   }
 
   const candidates = preFilter(allJobs, user.profile, exclude).slice(0, RANK_CANDIDATE_POOL);

@@ -1,3 +1,4 @@
+import { PrepareKitButton } from '@/components/PrepareKitButton';
 import type { MatchedJob } from '@/lib/types';
 
 function formatPosted(iso: string): string | null {
@@ -52,14 +53,17 @@ export function JobCard({ job }: { job: MatchedJob }) {
           </p>
         </details>
 
-        <a
-          href={job.url}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="mt-5 inline-flex text-[0.8125rem] font-medium text-foreground underline-offset-4 hover:underline"
-        >
-          Apply ↗
-        </a>
+        <div className="mt-5 flex flex-wrap items-baseline gap-x-6 gap-y-2">
+          <a
+            href={job.url}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex text-[0.8125rem] font-medium text-foreground underline-offset-4 hover:underline"
+          >
+            Apply ↗
+          </a>
+          <PrepareKitButton jobId={job.id} />
+        </div>
       </div>
 
       <div className="text-right sm:pl-8">
