@@ -190,7 +190,11 @@ export function regionsOf(location: string | null): Set<Region> {
 /**
  * Does the job's location/remote setup fit the candidate?
  *
- * - No usable locations → no location constraint (everything fits).
+ * - No usable locations and `remote_ok` → only remote jobs fit. Remote is
+ *   the one place the candidate said they'd work; reading "no city" as
+ *   "anywhere onsite" put Bengaluru onsite roles in a US remote profile's
+ *   pool (eval location fit 0.07).
+ * - No usable locations, not `remote_ok` → no location constraint.
  * - `remote_ok` → jobs in a named location fit, and so do remote jobs open to
  *   the candidate's region. A remote job that names no region ("Remote",
  *   "Worldwide") is treated as open to all; if the candidate's own region
@@ -200,7 +204,7 @@ export function regionsOf(location: string | null): Set<Region> {
  */
 export function locationFit(profile: Pick<Profile, 'locations' | 'remote_ok'>): LocationMatcher {
   const inPlace = locationMatcher(profile.locations);
-  if (!inPlace) return () => true;
+  if (!inPlace) return profile.remote_ok ? job => job.remote : () => true;
   if (!profile.remote_ok) return inPlace;
 
   const home = new Set(profile.locations.flatMap(l => [...regionsOf(l)]));

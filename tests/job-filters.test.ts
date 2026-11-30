@@ -97,6 +97,12 @@ describe('locationFit', () => {
     assert.equal(fit(job({ location: 'Tokyo, Japan' })), true);
   });
 
+  it('reads no locations plus remote_ok as remote-only', () => {
+    const fit = locationFit({ locations: [], remote_ok: true });
+    assert.equal(fit(job({ location: 'Bengaluru, India', remote: false })), false);
+    assert.equal(fit(job({ location: 'US Only', remote: true })), true);
+  });
+
   it('matches a city across source spellings', () => {
     const fit = locationFit({ locations: ['New York, NY'], remote_ok: false });
     assert.equal(fit(job({ location: 'New York City Office' })), true);
