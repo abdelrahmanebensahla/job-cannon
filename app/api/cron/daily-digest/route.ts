@@ -9,6 +9,7 @@ import { actedOnJobIds } from '@/lib/job-actions';
 import { loadJobs, preFilter } from '@/lib/jobs';
 import { daysAgoInET, todayInET } from '@/lib/date';
 import { sendDigestEmail } from '@/lib/email/send-digest';
+import { kitJobIds } from '@/lib/kits';
 import {
   applyPreferences,
   filterByPreferences,
@@ -145,12 +146,20 @@ async function recentlySentJobIds(userId: string): Promise<Set<string>> {
  * and one source failing shouldn't throw away the other.
  */
 async function excludedJobIds(userId: string): Promise<Set<string>> {
-  const [sent, acted] = await Promise.allSettled([recentlySentJobIds(userId), actedOnJobIds(userId)]);
+  const [sent, acted, kits] = await Promise.allSettled([
+    recentlySentJobIds(userId),
+    actedOnJobIds(userId),
+    // Jobs a Pro user already built a kit for (applied, skipped or drafting)
+    // never come back, even after the dedupe window.
+    kitJobIds(userId),
+  ]);
   const exclude = new Set<string>();
   if (sent.status === 'fulfilled') sent.value.forEach(id => exclude.add(id));
   else console.warn(`[cron] dedupe lookup failed for user ${userId}:`, sent.reason);
   if (acted.status === 'fulfilled') acted.value.forEach(id => exclude.add(id));
   else console.warn(`[cron] job-action lookup failed for user ${userId}:`, acted.reason);
+  if (kits.status === 'fulfilled') kits.value.forEach(id => exclude.add(id));
+  else console.warn(`[cron] kit exclusion lookup failed for user ${userId}:`, kits.reason);
   return exclude;
 }
 

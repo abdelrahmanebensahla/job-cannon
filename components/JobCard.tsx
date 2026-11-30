@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 
+import { PrepareKitButton } from '@/components/PrepareKitButton';
 import type { MatchedJob } from '@/lib/types';
 
 function formatPosted(iso: string): string | null {
@@ -66,6 +67,7 @@ export function JobCard({ job, actions }: { job: MatchedJob; actions?: ReactNode
           >
             Apply ↗
           </a>
+          <PrepareKitButton jobId={job.id} />
           {actions}
         </div>
       </div>

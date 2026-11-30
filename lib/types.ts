@@ -95,3 +95,89 @@ export const ResumeReviewSchema = z.object({
 });
 
 export type ResumeReview = z.infer<typeof ResumeReviewSchema>;
+
+// ─── Application kits (Pro) ──────────────────────────────────────────────────
+//
+// The answer bank is what the user tells us once; a kit is one job's drafted
+// answers built from it. Kits are never submitted by us — the user reviews
+// them and applies on the employer's own page.
+
+// Facts are copied verbatim into matching questions and never written by the
+// model (see lib/applications.ts → enforceFactRules). Empty string = not set.
+export const ANSWER_FACT_KEYS = [
+  'work_authorization',
+  'needs_sponsorship',
+  'salary_expectation',
+  'start_date',
+  'willing_to_relocate',
+  'current_location',
+  'phone',
+  'linkedin_url',
+  'github_url',
+  'portfolio_url',
+] as const;
+
+export type AnswerFactKey = (typeof ANSWER_FACT_KEYS)[number];
+
+export const AnswerFactsSchema = z.object(
+  Object.fromEntries(ANSWER_FACT_KEYS.map(k => [k, z.string().max(500).default('')])) as Record<
+    AnswerFactKey,
+    z.ZodDefault<z.ZodString>
+  >,
+);
+
+export type AnswerFacts = z.infer<typeof AnswerFactsSchema>;
+
+export const AnswerStorySchema = z.object({
+  title: z.string().min(1).max(120),
+  body: z.string().min(1).max(3000),
+});
+
+export type AnswerStory = z.infer<typeof AnswerStorySchema>;
+
+export const AnswerBankSchema = z.object({
+  facts: AnswerFactsSchema,
+  stories: z.array(AnswerStorySchema).max(12),
+});
+
+export type AnswerBank = z.infer<typeof AnswerBankSchema>;
+
+export type ApplicationQuestion = {
+  id: string; // q0, q1, … — stable within one kit
+  label: string;
+  required: boolean;
+  kind: 'text' | 'textarea' | 'select' | 'multiselect';
+  options?: string[];
+};
+
+// What the model returns. `source` makes every answer checkable: a free-text
+// answer names the story or resume fact it adapts, or says it had nothing.
+export const ApplicationDraftSchema = z.object({
+  answers: z
+    .array(
+      z.object({
+        question_id: z.string(),
+        answer: z.string().max(4000),
+        source: z.enum(['story', 'resume', 'fact', 'none']),
+        source_ref: z.string().max(200).nullable(),
+        needs_input: z.boolean(),
+      }),
+    )
+    .max(40),
+  cover_letter: z.string().max(4000),
+});
+
+export type ApplicationDraft = z.infer<typeof ApplicationDraftSchema>;
+
+export type KitAnswer = {
+  question_id: string;
+  answer: string;
+  source: 'story' | 'resume' | 'fact' | 'none' | 'sensitive';
+  source_ref: string | null;
+  needs_input: boolean;
+};
+
+export type KitJob = Pick<Job, 'id' | 'source' | 'company' | 'title' | 'location' | 'remote' | 'url'>;
+
+export const APPLICATION_STATUSES = ['draft', 'applied', 'skipped'] as const;
+export type ApplicationStatus = (typeof APPLICATION_STATUSES)[number];

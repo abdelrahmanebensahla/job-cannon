@@ -16,13 +16,15 @@ export function getStripe(): Stripe {
   return client;
 }
 
-export type PriceKey = 'monthly' | 'yearly';
+export const PRICE_KEYS = ['monthly', 'yearly', 'pro_monthly'] as const;
+export type PriceKey = (typeof PRICE_KEYS)[number];
 
 export function resolvePriceId(key: PriceKey): string {
-  const id =
-    key === 'monthly'
-      ? process.env.NEXT_PUBLIC_STRIPE_PRICE_MONTHLY
-      : process.env.NEXT_PUBLIC_STRIPE_PRICE_YEARLY;
+  const id = {
+    monthly: process.env.NEXT_PUBLIC_STRIPE_PRICE_MONTHLY,
+    yearly: process.env.NEXT_PUBLIC_STRIPE_PRICE_YEARLY,
+    pro_monthly: process.env.NEXT_PUBLIC_STRIPE_PRICE_PRO_MONTHLY,
+  }[key];
   if (!id) throw new Error(`price_not_configured:${key}`);
   return id;
 }

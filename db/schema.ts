@@ -13,7 +13,17 @@ import {
 } from 'drizzle-orm/pg-core';
 import { sql } from 'drizzle-orm';
 
-import type { JobAction, MatchedJob, Profile, ResumeReview } from '@/lib/types';
+import type {
+  AnswerFacts,
+  AnswerStory,
+  ApplicationQuestion,
+  JobAction,
+  KitAnswer,
+  KitJob,
+  MatchedJob,
+  Profile,
+  ResumeReview,
+} from '@/lib/types';
 
 export const users = pgTable('users', {
   id: text('id').primaryKey(), // Clerk user id
@@ -151,6 +161,51 @@ export const rateLimits = pgTable('rate_limits', {
   expiresAt: timestamp('expires_at').notNull(),
 });
 
+/**
+ * Pro: the user's reusable application answers. One row per user. Holds
+ * sensitive data (work authorization, salary) — it is only ever read by its
+ * owner's own requests and cascades away with the account.
+ */
+export const answerBanks = pgTable('answer_banks', {
+  userId: text('user_id')
+    .primaryKey()
+    .references(() => users.id, { onDelete: 'cascade' }),
+  facts: jsonb('facts').$type<AnswerFacts>().notNull(),
+  stories: jsonb('stories').$type<AnswerStory[]>().notNull(),
+  updatedAt: timestamp('updated_at').defaultNow().notNull(),
+});
+
+/**
+ * Pro: one application kit per (user, job). The unique index is the cost
+ * guard — reopening a kit returns the stored draft instead of paying Claude
+ * again. `job` is a snapshot because the job itself leaves `jobs.json` after
+ * 14 days unseen and its digest row is pruned after 30.
+ */
+export const applications = pgTable(
+  'applications',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    jobId: text('job_id').notNull(),
+    job: jsonb('job').$type<KitJob>().notNull(),
+    questions: jsonb('questions').$type<ApplicationQuestion[]>().notNull(),
+    answers: jsonb('answers').$type<KitAnswer[]>().notNull(),
+    coverLetter: text('cover_letter').notNull().default(''),
+    // 'greenhouse' = the job's real form questions; 'generic' = our fallback set.
+    questionSource: text('question_source').notNull(),
+    status: text('status').notNull().default('draft'), // 'draft' | 'applied' | 'skipped'
+    appliedAt: timestamp('applied_at'),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+    updatedAt: timestamp('updated_at').defaultNow().notNull(),
+  },
+  table => [
+    uniqueIndex('applications_user_job').on(table.userId, table.jobId),
+    index('applications_user_created').on(table.userId, table.createdAt),
+  ],
+);
+
 export type User = typeof users.$inferSelect;
 export type NewUser = typeof users.$inferInsert;
 export type Subscription = typeof subscriptions.$inferSelect;
@@ -163,6 +218,8 @@ export type ResumeReviewRow = typeof resumeReviews.$inferSelect;
 export type NewResumeReviewRow = typeof resumeReviews.$inferInsert;
 export type MatchPreferencesRow = typeof matchPreferences.$inferSelect;
 export type RateLimitRow = typeof rateLimits.$inferSelect;
+export type AnswerBankRow = typeof answerBanks.$inferSelect;
+export type ApplicationRow = typeof applications.$inferSelect;
 export type JobActionRow = typeof jobActions.$inferSelect;
 
 export const ACTIVE_SUB_STATUSES = ['trialing', 'active'] as const;

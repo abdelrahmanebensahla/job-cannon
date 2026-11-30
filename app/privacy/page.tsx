@@ -83,6 +83,18 @@ export default function PrivacyPage() {
           If you run a resume review, the written critique is stored so it&apos;s still there when
           you come back. It stays until you delete your account.
         </Bullet>
+        <Bullet label="Answer bank (Pro)">
+          If you&apos;re on Pro and fill in your answer bank, we store what you enter: work
+          authorization, sponsorship, salary expectation, start date, location, phone, profile
+          links, and the stories you write. It is sent to Claude only to draft your own application
+          kits and is never shared with employers by us. Edit or clear it any time.
+        </Bullet>
+        <Bullet label="Application kits (Pro)">
+          The drafted answers and cover letter for each job you choose, plus a copy of the job&apos;s
+          title, company and link, and whether you marked it applied. Kept until you delete the kit
+          or your account. To read a job&apos;s questions we make an anonymous request to the
+          company&apos;s public Greenhouse job board; it carries none of your data.
+        </Bullet>
       </ul>
 
       <H2>What we don&apos;t do</H2>
@@ -91,6 +103,10 @@ export default function PrivacyPage() {
           We don&apos;t sell or share your resume with employers, recruiters, or anyone else.
         </Bullet>
         <Bullet label="Training">We don&apos;t use your resume to train models.</Bullet>
+        <Bullet label="Applications">
+          We never submit a job application on your behalf. Kits are drafts you review and paste
+          into the employer&apos;s own form yourself.
+        </Bullet>
         <Bullet label="Ads">We don&apos;t run ads.</Bullet>
         <Bullet label="Tracking">
           No advertising or cross-site tracking cookies. We use Vercel Analytics, which is
@@ -103,14 +119,14 @@ export default function PrivacyPage() {
         Match history is deleted automatically {DIGEST_RETENTION_DAYS} days after it&apos;s
         generated. The stored PDF of a resume is erased as soon as you replace it. Everything else —
         your account row, your current resume and its profile, your subscription record, your
-        saved and dismissed jobs, and any resume reviews — is kept for as long as your account
-        exists.
+        saved and dismissed jobs, any resume reviews, your answer bank and your application kits — is
+        kept for as long as your account exists.
       </P>
 
       <H2>Deletion</H2>
       <P>
         Cancel your subscription via the billing portal and you can request full account deletion
-        (resume + match history + saved jobs + reviews + account row) by opening an issue on the GitHub repo
+        (resume + match history + saved jobs + reviews + answer bank + application kits + account row) by opening an issue on the GitHub repo
         below. Deleting your account through Clerk removes all of it too: every table that
         references your user id cascades on delete. Account deletion is permanent and irreversible.
       </P>

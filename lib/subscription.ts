@@ -23,5 +23,5 @@ export async function getSubscriptionView(): Promise<SubscriptionView> {
   return toView(sub);
 }
 
-export { toView, isActiveView, hasActiveSubscription } from '@/lib/subscription-view';
+export { toView, isActiveView, viewHasPro, hasActiveSubscription } from '@/lib/subscription-view';
 export type { SubscriptionView } from '@/lib/subscription-view';
