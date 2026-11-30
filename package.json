@@ -11,6 +11,7 @@
     "scrape": "tsx scripts/scrape.ts",
     "eval:run": "tsx evals/runner/run.ts",
     "eval:lock": "tsx evals/runner/lock-corpus.ts",
+    "eval:score": "python3 evals/score/score.py",
     "db:push": "drizzle-kit push",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
