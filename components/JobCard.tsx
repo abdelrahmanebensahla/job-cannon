@@ -1,3 +1,5 @@
+import type { ReactNode } from 'react';
+
 import type { MatchedJob } from '@/lib/types';
 
 function formatPosted(iso: string): string | null {
@@ -17,8 +19,11 @@ function formatPosted(iso: string): string | null {
  * progress bar, no colored badge. No card background, no shadow. The
  * containing list applies the hairline border between cards via
  * `divide-y` so this component is self-contained but composes cleanly.
+ *
+ * `actions` renders beside the Apply link. The free preview passes nothing;
+ * subscriber pages go through `ActionableJobCard`, which supplies save/dismiss.
  */
-export function JobCard({ job }: { job: MatchedJob }) {
+export function JobCard({ job, actions }: { job: MatchedJob; actions?: ReactNode }) {
   const posted = formatPosted(job.posted_at);
 
   return (
@@ -52,14 +57,17 @@ export function JobCard({ job }: { job: MatchedJob }) {
           </p>
         </details>
 
-        <a
-          href={job.url}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="mt-5 inline-flex text-[0.8125rem] font-medium text-foreground underline-offset-4 hover:underline"
-        >
-          Apply ↗
-        </a>
+        <div className="mt-5 flex flex-wrap items-center gap-x-6 gap-y-2">
+          <a
+            href={job.url}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex text-[0.8125rem] font-medium text-foreground underline-offset-4 hover:underline"
+          >
+            Apply ↗
+          </a>
+          {actions}
+        </div>
       </div>
 
       <div className="text-right sm:pl-8">

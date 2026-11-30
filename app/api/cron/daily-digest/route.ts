@@ -5,6 +5,7 @@ import { and, eq, gt, gte, inArray, or, sql } from 'drizzle-orm';
 import { db } from '@/db';
 import { dailyDigests, resumes, subscriptions, users } from '@/db/schema';
 import { rankJobs } from '@/lib/ai/rank';
+import { actedOnJobIds } from '@/lib/job-actions';
 import { loadJobs, preFilter } from '@/lib/jobs';
 import { daysAgoInET, todayInET } from '@/lib/date';
 import { sendDigestEmail } from '@/lib/email/send-digest';
@@ -102,6 +103,22 @@ async function recentlySentJobIds(userId: string): Promise<Set<string>> {
   return new Set(rows.map(r => r.id).filter(Boolean));
 }
 
+/**
+ * Union of the two exclusion sources. Each lookup fails open on its own:
+ * dedupe is a quality feature, not a correctness one, so a lookup failure
+ * should degrade to a possibly-repetitive digest, not to no digest at all —
+ * and one source failing shouldn't throw away the other.
+ */
+async function excludedJobIds(userId: string): Promise<Set<string>> {
+  const [sent, acted] = await Promise.allSettled([recentlySentJobIds(userId), actedOnJobIds(userId)]);
+  const exclude = new Set<string>();
+  if (sent.status === 'fulfilled') sent.value.forEach(id => exclude.add(id));
+  else console.warn(`[cron] dedupe lookup failed for user ${userId}:`, sent.reason);
+  if (acted.status === 'fulfilled') acted.value.forEach(id => exclude.add(id));
+  else console.warn(`[cron] job-action lookup failed for user ${userId}:`, acted.reason);
+  return exclude;
+}
+
 async function markSent(id: string): Promise<void> {
   await db.update(dailyDigests).set({ sentAt: new Date() }).where(eq(dailyDigests.id, id));
 }
@@ -134,16 +151,10 @@ async function processUser(
     }
   }
 
-  // 2. Pre-filter + rank, excluding what they've already seen this fortnight.
-  let exclude: Set<string>;
-  try {
-    exclude = await recentlySentJobIds(user.userId);
-  } catch (e) {
-    // Dedupe is a quality feature, not a correctness one — a lookup failure
-    // should degrade to a possibly-repetitive digest, not to no digest at all.
-    console.warn(`[cron] dedupe lookup failed for user ${user.userId}:`, e);
-    exclude = new Set();
-  }
+  // 2. Pre-filter + rank, excluding what they've already seen this fortnight
+  //    and anything they've saved or dismissed (no window — dismissed means
+  //    never again, and a saved job is already on their list).
+  const exclude = await excludedJobIds(user.userId);
 
   const candidates = preFilter(allJobs, user.profile, exclude).slice(0, RANK_CANDIDATE_POOL);
 
