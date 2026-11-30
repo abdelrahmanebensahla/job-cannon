@@ -1,0 +1,51 @@
+name: Evals (pre-filter)
+
+# Free gate on candidate selection. Builds the digest pools for the golden
+# profiles against the locked corpus (a dry run: no API calls, no secret) and
+# fails if mean pool precision falls more than 0.05 below
+# evals/golden/baseline.json. See evals/README.md.
+
+on:
+  pull_request:
+    paths:
+      - 'lib/jobs.ts'
+      - 'lib/types.ts'
+      - 'app/api/cron/daily-digest/route.ts'
+      - 'evals/**'
+      - '.github/workflows/evals-prefilter.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: evals-prefilter-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  pool:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: 'npm'
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - run: npm ci
+
+      - name: Scorer unit tests
+        run: python3 -m unittest discover -s evals/score
+
+      # Fetches the locked corpus commit on first use (about 54 MB).
+      - name: Build candidate pools (dry run)
+        run: npm run eval:run -- --profiles evals/golden/profiles.jsonl --dry-run --out evals/runs/ci.jsonl
+
+      - name: Score against the baseline
+        run: python3 evals/score/score.py evals/runs/ci.jsonl --baseline evals/golden/baseline.json
